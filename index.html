@@ -204,7 +204,7 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
       <button class="logout" onclick="logout()">خروج</button>
     </div>
   </header>
-  <div class="tabs">
+  <div class="tabs" id="appTabs">
     <button id="tabCreate" class="active" onclick="showTab('create')">إنشاء جمعية</button>
     <button id="tabJoin" onclick="showTab('join')">انضمام</button>
     <button id="tabMy" onclick="showTab('my')">جمعيتي</button>
@@ -275,7 +275,7 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
 </div>
 
 <script>
-/* ===== إعداد Firebase (الخاص بك) ===== */
+/* ===== إعداد Firebase ===== */
 const firebaseConfig = {
   apiKey: "AIzaSyC4dqwLuaGgZ4dj0wlwWMZs0YTEiKNI-Yw",
   authDomain: "family-jamia.firebaseapp.com",
@@ -407,18 +407,25 @@ function doLogin(){
   document.getElementById('loginScreen').classList.add('hide');
   enterApp();
 }
+
 function enterApp(){
   document.getElementById('app').classList.add('show');
   document.getElementById('myNameBadge').textContent = myName || 'زائر';
   document.getElementById('creatorDisplay').textContent = myName;
   document.getElementById('joinDisplay').textContent = myName;
   if(myJamiaCode) renderMy();
+
+  // إخفاء تبويب الإنشاء إذا لم يكن جهاز المالك
   if(!isOwnerDevice()){
     const tabCreate = document.getElementById('tabCreate');
     if(tabCreate) tabCreate.style.display = 'none';
     showTab('join');
+  } else {
+    const tabCreate = document.getElementById('tabCreate');
+    if(tabCreate) tabCreate.style.display = '';
   }
 }
+
 function logout(){
   if(!confirm('هل تريد تسجيل الخروج؟')) return;
   localStorage.removeItem('my_profile');
@@ -897,7 +904,7 @@ async function shareJamia(code){
 function copyShare(url){ navigator.clipboard.writeText(url).then(()=>alert('تم نسخ رابط المشاركة ✅')); }
 function copyAccessCode(c){ navigator.clipboard.writeText(c).then(()=>alert('تم نسخ الكود ✅')); }
 
-/* ===== تحميل بيانات المشاركة ===== */
+/* ===== تحميل بيانات المشاركة (يمنع ظهور أي قسم إنشاء أو تبويبات) ===== */
 function loadSharedData(){
   const hash = location.hash;
   if(!hash.startsWith('#share=')) return false;
@@ -928,9 +935,12 @@ function renderSharedView(data, viewerName){
   document.getElementById('splash').classList.add('hide');
   const ls = document.getElementById('loginScreen'); ls.classList.add('hide'); ls.classList.remove('show');
   const app = document.getElementById('app'); app.classList.add('show');
-  document.querySelector('.tabs').style.display = 'none';
+  // إخفاء التبويبات بالكامل في وضع المشاركة
+  const tabs = document.getElementById('appTabs');
+  if(tabs) tabs.style.display = 'none';
   document.getElementById('myNameBadge').textContent = '👁️ مشاهدة فقط';
-  document.querySelector('header .logout').style.display = 'none';
+  const logoutBtn = document.querySelector('header .logout');
+  if(logoutBtn) logoutBtn.style.display = 'none';
   ['create','join'].forEach(x=>document.getElementById('tab-'+x).classList.add('hidden'));
   document.getElementById('tab-my').classList.remove('hidden');
   const box = document.getElementById('myJamiaBox');
