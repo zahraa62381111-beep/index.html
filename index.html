@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>جمعية العائلة</title>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
 <style>
 *{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
 body{background:#0a1628;color:#fff;overflow-x:hidden}
@@ -270,13 +275,40 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
 </div>
 
 <script>
-let jamias = JSON.parse(localStorage.getItem('family_jamias') || '{}');
+/* ===== إعداد Firebase (الخاص بك) ===== */
+const firebaseConfig = {
+  apiKey: "AIzaSyC4dqwLuaGgZ4dj0wlwWMZs0YTEiKNI-Yw",
+  authDomain: "family-jamia.firebaseapp.com",
+  projectId: "family-jamia",
+  storageBucket: "family-jamia.firebasestorage.app",
+  messagingSenderId: "218978364814",
+  appId: "1:218978364814:web:c2a9e22eedc7fff45548df"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let jamias = {};
 let myJamiaCode = localStorage.getItem('my_jamia') || '';
 let myName = localStorage.getItem('my_name') || '';
 let myProfile = JSON.parse(localStorage.getItem('my_profile') || 'null');
 let readOnlyMode = false;
 let sharedDataTemp = null;
 let accessGranted = false;
+
+/* ===== دوال Firestore ===== */
+async function loadJamiasFromFirestore(){
+  try{
+    const snap = await db.collection('jamias').get();
+    jamias = {};
+    snap.forEach(doc=>{ jamias[doc.id] = doc.data(); });
+  }catch(e){ console.error('Firestore load error:', e); }
+}
+async function saveJamiaToFirestore(code){
+  if(!jamias[code]) return;
+  try{
+    await db.collection('jamias').doc(code).set(jamias[code]);
+  }catch(e){ console.error('Firestore save error:', e); }
+}
 
 /* ===== بصمة الجهاز ===== */
 function getDeviceId(){
@@ -287,7 +319,6 @@ function getDeviceId(){
   }
   return id;
 }
-
 function isOwnerDevice(){
   const ownerDevice = localStorage.getItem('family_owner_device');
   if(!ownerDevice){
@@ -304,32 +335,23 @@ function nowStamp(){
   const dayName = days[d.getDay()];
   const date = d.toLocaleDateString('ar-SY', {year:'numeric', month:'long', day:'numeric'});
   const time = d.toLocaleTimeString('ar-SY', {hour:'2-digit', minute:'2-digit', hour12:true});
-  return {
-    iso: d.toISOString(),
-    display: `${dayName} ${date} - ${time}`,
-    short: `${date} ${time}`
-  };
+  return { iso: d.toISOString(), display: `${dayName} ${date} - ${time}`, short: `${date} ${time}` };
 }
 
 /* ===== 1) المكعب ===== */
 const splash = document.getElementById('splash');
 const statusEl = document.getElementById('splashStatus');
 const cube = document.getElementById('cube');
-
 const FINAL = { f1:'r', f2:'g', f3:'b', f4:'y', f5:'w', f6:'o' };
 const faceOrder = ['f1','f2','f3','f4','f5','f6'];
 const faceNames = { f1:'الأحمر', f2:'الأخضر', f3:'الأزرق', f4:'الأصفر', f5:'الأبيض', f6:'البرتقالي' };
-
-let stepIdx = 0;
-let curY = 0;
-const curX = -25;
+let stepIdx = 0, curY = 0; const curX = -25;
 
 function fixOneFace(faceId){
   const face = document.querySelector('.'+faceId);
   if(!face) return;
   face.querySelectorAll('span').forEach(s=>{ s.className = FINAL[faceId]; });
 }
-
 function runFix(){
   if(stepIdx >= faceOrder.length){
     statusEl.textContent = '✅ اكتمل الحل!';
@@ -345,23 +367,15 @@ function runFix(){
   stepIdx++;
   setTimeout(runFix, 550);
 }
-
 cube.style.transform = `rotateX(${curX}deg) rotateY(0deg)`;
-setTimeout(()=>{
-  statusEl.textContent = 'جاري ترتيب المكعب...';
-  runFix();
-}, 800);
+setTimeout(()=>{ statusEl.textContent = 'جاري ترتيب المكعب...'; runFix(); }, 800);
 
 /* ===== 2) تسجيل الدخول ===== */
 function startLogin(){
   splash.classList.add('hide');
-  if(myProfile && myProfile.name && myProfile.phone){
-    enterApp();
-    return;
-  }
+  if(myProfile && myProfile.name && myProfile.phone){ enterApp(); return; }
   document.getElementById('loginScreen').classList.add('show');
 }
-
 function validSyrianPhone(p){
   if(!p) return false;
   const clean = p.replace(/[\s\-]/g,'');
@@ -376,22 +390,14 @@ function normalizePhone(p){
   if(/^9639\d{8}$/.test(clean)) return '+' + clean;
   return clean;
 }
-
 function doLogin(){
   const first = document.getElementById('loginFirst').value.trim();
   const father = document.getElementById('loginFather').value.trim();
   const last = document.getElementById('loginLast').value.trim();
   const phone = document.getElementById('loginPhone').value.trim();
   const err = document.getElementById('loginError');
-
-  if(!first || !father || !last){
-    err.textContent = '❌ اكتب الاسم واسم الأب والكنية';
-    return;
-  }
-  if(!validSyrianPhone(phone)){
-    err.textContent = '❌ رقم الهاتف يجب أن يكون سورياً ويبدأ بـ +963 أو 09';
-    return;
-  }
+  if(!first || !father || !last){ err.textContent = '❌ اكتب الاسم واسم الأب والكنية'; return; }
+  if(!validSyrianPhone(phone)){ err.textContent = '❌ رقم الهاتف يجب أن يكون سورياً ويبدأ بـ +963 أو 09'; return; }
   err.textContent = '';
   const fullName = `${first} ${father} ${last}`;
   myProfile = { first, father, last, name: fullName, phone: normalizePhone(phone) };
@@ -401,21 +407,18 @@ function doLogin(){
   document.getElementById('loginScreen').classList.add('hide');
   enterApp();
 }
-
 function enterApp(){
   document.getElementById('app').classList.add('show');
   document.getElementById('myNameBadge').textContent = myName || 'زائر';
   document.getElementById('creatorDisplay').textContent = myName;
   document.getElementById('joinDisplay').textContent = myName;
   if(myJamiaCode) renderMy();
-
   if(!isOwnerDevice()){
     const tabCreate = document.getElementById('tabCreate');
     if(tabCreate) tabCreate.style.display = 'none';
     showTab('join');
   }
 }
-
 function logout(){
   if(!confirm('هل تريد تسجيل الخروج؟')) return;
   localStorage.removeItem('my_profile');
@@ -424,8 +427,7 @@ function logout(){
   myProfile = null; myName = ''; myJamiaCode = '';
   document.getElementById('app').classList.remove('show');
   const ls = document.getElementById('loginScreen');
-  ls.classList.remove('hide');
-  ls.classList.add('show');
+  ls.classList.remove('hide'); ls.classList.add('show');
   document.getElementById('loginFirst').value = '';
   document.getElementById('loginFather').value = '';
   document.getElementById('loginLast').value = '';
@@ -434,10 +436,7 @@ function logout(){
 
 /* ===== التبويبات ===== */
 function showTab(t){
-  if(t === 'create' && !isOwnerDevice()){
-    alert('إنشاء الجمعية متاح فقط من متصفح جهازك الخاص');
-    return;
-  }
+  if(t === 'create' && !isOwnerDevice()){ alert('إنشاء الجمعية متاح فقط من متصفح جهازك الخاص'); return; }
   ['create','join','my'].forEach(x=>{
     document.getElementById('tab-'+x).classList.toggle('hidden', x!==t);
     document.getElementById('tab'+x.charAt(0).toUpperCase()+x.slice(1)).classList.toggle('active', x===t);
@@ -446,19 +445,13 @@ function showTab(t){
 }
 
 function genCode(){ const L='ABCDEFGHJKLMNPQRSTUVWXYZ'; let s='FAM'; for(let i=0;i<3;i++) s+=L[Math.floor(Math.random()*L.length)]; return s; }
-function save(){ localStorage.setItem('family_jamias', JSON.stringify(jamias)); }
 
-/* ===== تسجيل عملية ===== */
 function logAction(code, type, memberName, extra){
   const j = jamias[code];
   if(!j) return;
   if(!Array.isArray(j.logs)) j.logs = [];
   const stamp = nowStamp();
-  j.logs.push({
-    type, member: memberName, extra: extra || '',
-    iso: stamp.iso, display: stamp.display, ts: Date.now()
-  });
-  save();
+  j.logs.push({ type, member: memberName, extra: extra || '', iso: stamp.iso, display: stamp.display, ts: Date.now() });
 }
 
 /* ===== العملة ===== */
@@ -474,7 +467,7 @@ document.getElementById('jamiaCurrency').addEventListener('change', e=>{
 document.getElementById('currencyHint').innerHTML = currencyHintText('old');
 
 /* ===== إنشاء جمعية ===== */
-function createJamia(){
+async function createJamia(){
   if(!isOwnerDevice()){ alert('إنشاء الجمعية متاح فقط من متصفح جهازك الخاص'); return; }
   if(!myProfile){ alert('سجّل الدخول أولاً'); return; }
   const jName=document.getElementById('jamiaName').value.trim();
@@ -499,11 +492,9 @@ function createJamia(){
     }],
     orderResult:null,
     logs:[{type:'join', member:myProfile.name, extra: stamp.display, iso:stamp.iso, display:stamp.display, ts:Date.now()}],
-    created:Date.now(),
-    joinRequests: [],
-    leaveRequests: []
+    created:Date.now(), joinRequests: [], leaveRequests: []
   };
-  save();
+  await saveJamiaToFirestore(code);
   myJamiaCode=code;
   localStorage.setItem('my_jamia',code);
   document.getElementById('createResult').innerHTML=`
@@ -516,14 +507,24 @@ function createJamia(){
 function copyCode(c){ navigator.clipboard.writeText('كود جمعية العائلة: '+c).then(()=>alert('تم النسخ ✅')); }
 
 /* ===== انضمام (طلب موافقة) ===== */
-function joinJamia(){
+async function joinJamia(){
   if(!myProfile){ alert('سجّل الدخول أولاً'); return; }
-  const code=document.getElementById('joinCode').value.trim().toUpperCase();
+  let code=document.getElementById('joinCode').value.trim().toUpperCase().replace(/\s+/g,'');
+  code = code.replace(/[^A-Z0-9]/g,'');
   const agree=document.getElementById('agreeJoin').checked;
   if(!code){ alert('اكتب كود الدعوة'); return; }
   if(!agree){ alert('لازم توافق على الشروط أولاً'); return; }
+
+  await loadJamiasFromFirestore();
   const j=jamias[code];
-  if(!j){ document.getElementById('joinResult').innerHTML='<p style="color:#ff6b6b">❌ الكود غلط</p>'; return; }
+  if(!j){
+    document.getElementById('joinResult').innerHTML = `
+      <div class="pending-banner" style="border-color:#e74c3c;color:#ff6b6b">
+        ❌ الكود <b>${code}</b> غير موجود<br>
+        <span style="font-size:12px">تأكد أنك أدخلت <b>كود الدعوة</b> (مثل FAMABC)</span>
+      </div>`;
+    return;
+  }
   if(j.members.find(m=>m.name===myProfile.name)){ alert('انت منضم أصلاً'); return; }
   if(j.members.length>=j.total){ alert('الجمعية اكتملت'); return; }
   if(!Array.isArray(j.joinRequests)) j.joinRequests = [];
@@ -531,34 +532,25 @@ function joinJamia(){
 
   const stamp = nowStamp();
   j.joinRequests.push({
-    name: myProfile.name,
-    first: myProfile.first,
-    father: myProfile.father,
-    last: myProfile.last,
-    phone: myProfile.phone,
-    requestedAt: stamp.iso,
-    requestedDisplay: stamp.display
+    name: myProfile.name, first: myProfile.first, father: myProfile.father, last: myProfile.last,
+    phone: myProfile.phone, requestedAt: stamp.iso, requestedDisplay: stamp.display
   });
-  save();
+  await saveJamiaToFirestore(code);
   document.getElementById('joinResult').innerHTML = `
     <div class="pending-banner">
-      ⏳ تم إرسال طلب الانضمام إلى مالك الجمعية<br>
-      <b>${myProfile.name}</b><br>
+      ⏳ تم إرسال طلب الانضمام إلى مالك الجمعية<br><b>${myProfile.name}</b><br>
       <span style="font-size:12px;color:#8fa3c0">سيتم إشعارك بعد الموافقة</span>
-    </div>
-  `;
+    </div>`;
 }
 
 /* ===== إدارة طلبات الانضمام ===== */
-function approveJoin(code, name){
-  const j = jamias[code];
-  if(!j) return;
+async function approveJoin(code, name){
+  await loadJamiasFromFirestore();
+  const j = jamias[code]; if(!j) return;
   if(!Array.isArray(j.joinRequests)) return;
-  const req = j.joinRequests.find(r=>r.name===name);
-  if(!req) return;
+  const req = j.joinRequests.find(r=>r.name===name); if(!req) return;
   if(j.members.find(m=>m.name===name)){ alert('العضو موجود'); return; }
   if(j.members.length>=j.total){ alert('الجمعية اكتملت'); return; }
-
   const stamp = nowStamp();
   j.members.push({
     name:req.name, first:req.first, father:req.father, last:req.last,
@@ -567,68 +559,63 @@ function approveJoin(code, name){
   });
   j.joinRequests = j.joinRequests.filter(r=>r.name!==name);
   logAction(code, 'join', name, 'موافقة على الانضمام - ' + stamp.display);
-  save();
+  await saveJamiaToFirestore(code);
   renderMy();
 }
 
-function rejectJoin(code, name){
-  const j = jamias[code];
-  if(!j) return;
+async function rejectJoin(code, name){
+  await loadJamiasFromFirestore();
+  const j = jamias[code]; if(!j) return;
   if(!Array.isArray(j.joinRequests)) return;
   j.joinRequests = j.joinRequests.filter(r=>r.name!==name);
   logAction(code, 'reject', name, 'رفض الانضمام');
-  save();
+  await saveJamiaToFirestore(code);
   renderMy();
 }
 
 /* ===== إدارة طلبات المغادرة ===== */
-function requestLeave(code){
-  const j = jamias[code];
-  if(!j) return;
+async function requestLeave(code){
+  await loadJamiasFromFirestore();
+  const j = jamias[code]; if(!j) return;
   if(j.creator === myProfile.name){ alert('المدير لا يمكنه مغادرة الجمعية'); return; }
   if(!confirm('هل تريد إرسال طلب مغادرة للمالك؟')) return;
   if(!Array.isArray(j.leaveRequests)) j.leaveRequests = [];
   if(j.leaveRequests.find(r=>r.name===myProfile.name)){ alert('طلبك قيد المراجعة'); return; }
-
   const stamp = nowStamp();
-  j.leaveRequests.push({
-    name: myProfile.name,
-    requestedAt: stamp.iso,
-    requestedDisplay: stamp.display
-  });
+  j.leaveRequests.push({ name: myProfile.name, requestedAt: stamp.iso, requestedDisplay: stamp.display });
   logAction(code, 'leaveReq', myProfile.name, 'طلب مغادرة - ' + stamp.display);
-  save();
+  await saveJamiaToFirestore(code);
   alert('تم إرسال طلب المغادرة للمالك. لن تُحذف حتى يوافق.');
   renderMy();
 }
 
-function approveLeave(code, name){
-  const j = jamias[code];
-  if(!j) return;
+async function approveLeave(code, name){
+  await loadJamiasFromFirestore();
+  const j = jamias[code]; if(!j) return;
   if(j.creator === name){ alert('لا يمكن موافقة مغادرة المدير'); return; }
   j.members = j.members.filter(m=>m.name!==name);
   j.leaveRequests = (j.leaveRequests||[]).filter(r=>r.name!==name);
   logAction(code, 'leave', name, 'موافقة على المغادرة - ' + nowStamp().display);
-  save();
+  await saveJamiaToFirestore(code);
   renderMy();
 }
 
-function rejectLeave(code, name){
-  const j = jamias[code];
-  if(!j) return;
+async function rejectLeave(code, name){
+  await loadJamiasFromFirestore();
+  const j = jamias[code]; if(!j) return;
   j.leaveRequests = (j.leaveRequests||[]).filter(r=>r.name!==name);
   logAction(code, 'reject', name, 'رفض طلب المغادرة');
-  save();
+  await saveJamiaToFirestore(code);
   renderMy();
 }
 
 /* ===== عرض جمعيتي ===== */
-function renderMy(){
+async function renderMy(){
   const box=document.getElementById('myJamiaBox');
-  if(!myJamiaCode||!jamias[myJamiaCode]){
-    box.innerHTML='<p class="center">لسا ما انضميت لأي جمعية.</p>'; return;
-  }
+  if(!myJamiaCode){ box.innerHTML='<p class="center">لسا ما انضميت لأي جمعية.</p>'; return; }
+  await loadJamiasFromFirestore();
   const j=jamias[myJamiaCode];
+  if(!j){ box.innerHTML='<p class="center">الجمعية غير موجودة.</p>'; return; }
   const isManager = myProfile && j.creator === myProfile.name;
 
   const curLabel = currencyLabel(j.currency);
@@ -640,9 +627,7 @@ function renderMy(){
     ? `<div class="draw-date"><div class="label">📅 موعد السحب القادم</div><div class="value">${drawDate}</div></div>`
     : `<div class="draw-date"><div class="label">📅 موعد السحب</div><div class="value">—</div></div>`;
 
-  const nextTurnName = j.orderResult && j.orderResult.length
-    ? j.orderResult[0]
-    : (j.members[0] ? j.members[0].name : null);
+  const nextTurnName = j.orderResult && j.orderResult.length ? j.orderResult[0] : (j.members[0] ? j.members[0].name : null);
 
   let scheduleRows = j.members.map((m,i)=>{
     const turn = (j.orderResult && j.orderResult[i]) ? j.orderResult[i] : '—';
@@ -661,20 +646,11 @@ function renderMy(){
   const scheduleHtml = `
     <h3 style="margin-top:16px">📋 الجدول المنظم للجمعية</h3>
     <table class="schedule-table">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>العضو</th>
-          <th>تاريخ الانضمام</th>
-          <th>الدور</th>
-          <th>الحالة</th>
-          <th>تاريخ الاستلام</th>
-          <th>المبلغ المقبوض</th>
-        </tr>
-      </thead>
+      <thead><tr>
+        <th>#</th><th>العضو</th><th>تاريخ الانضمام</th><th>الدور</th><th>الحالة</th><th>تاريخ الاستلام</th><th>المبلغ المقبوض</th>
+      </tr></thead>
       <tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody>
-    </table>
-  `;
+    </table>`;
 
   const logs = (j.logs || []).slice().reverse();
   const logsHtml = `
@@ -682,16 +658,12 @@ function renderMy(){
     <div class="log-box">
       ${logs.length ? logs.map(l=>`
         <div class="log-item">
-          <span>
-            <span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">
-              ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}
-            </span>
-            — <b>${l.member}</b>
-          </span>
+          <span><span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">
+            ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}
+          </span> — <b>${l.member}</b></span>
           <span class="log-time">${l.display}</span>
         </div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}
-    </div>
-  `;
+    </div>`;
 
   let requestsHtml = '';
   if(isManager){
@@ -699,34 +671,25 @@ function renderMy(){
     const leaveReqs = (j.leaveRequests || []);
     const joinRows = joinReqs.map(r=>`
       <div class="request-item">
-        <div>
-          <div class="req-info"><b>${r.name}</b> — 📱 ${r.phone||'—'}</div>
-          <div class="req-time">🕘 ${r.requestedDisplay||'—'}</div>
-        </div>
+        <div><div class="req-info"><b>${r.name}</b> — 📱 ${r.phone||'—'}</div><div class="req-time">🕘 ${r.requestedDisplay||'—'}</div></div>
         <div class="request-actions">
           <button class="btn-approve" onclick="approveJoin('${myJamiaCode}','${r.name}')">✅ موافقة</button>
           <button class="btn-reject" onclick="rejectJoin('${myJamiaCode}','${r.name}')">❌ رفض</button>
         </div>
-      </div>
-    `).join('');
+      </div>`).join('');
     const leaveRows = leaveReqs.map(r=>`
       <div class="request-item">
-        <div>
-          <div class="req-info"><b>${r.name}</b> يطلب المغادرة</div>
-          <div class="req-time">🕘 ${r.requestedDisplay||'—'}</div>
-        </div>
+        <div><div class="req-info"><b>${r.name}</b> يطلب المغادرة</div><div class="req-time">🕘 ${r.requestedDisplay||'—'}</div></div>
         <div class="request-actions">
           <button class="btn-approve" onclick="approveLeave('${myJamiaCode}','${r.name}')">✅ موافقة</button>
           <button class="btn-reject" onclick="rejectLeave('${myJamiaCode}','${r.name}')">❌ رفض</button>
         </div>
-      </div>
-    `).join('');
+      </div>`).join('');
     requestsHtml = `
       <h3 style="margin-top:16px">📥 طلبات الانضمام</h3>
       ${joinReqs.length ? `<div class="request-box">${joinRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات انضمام</p>'}
       <h3 style="margin-top:14px">🚪 طلبات المغادرة</h3>
-      ${leaveReqs.length ? `<div class="request-box">${leaveRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات مغادرة</p>'}
-    `;
+      ${leaveReqs.length ? `<div class="request-box">${leaveRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات مغادرة</p>'}`;
   }
 
   let membersHtml = j.members.map((m,i)=>`
@@ -738,9 +701,7 @@ function renderMy(){
         ${m.paidDisplay?`<div style="font-size:11px;color:#8fa3c0">💰 استلم: ${m.paidDisplay}</div>`:''}
       </div>
       <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        ${isManager ? `
-          <input type="number" class="amount-input" id="amt_${i}" value="${m.amountPaid||''}" placeholder="المبلغ المقبوض" onchange="setAmount('${m.name}', this.value)">
-        ` : (m.amountPaid ? `<span style="font-size:12px;color:#f5c542">💰 ${m.amountPaid}</span>` : '')}
+        ${isManager ? `<input type="number" class="amount-input" id="amt_${i}" value="${m.amountPaid||''}" placeholder="المبلغ المقبوض" onchange="setAmount('${m.name}', this.value)">` : (m.amountPaid ? `<span style="font-size:12px;color:#f5c542">💰 ${m.amountPaid}</span>` : '')}
         <span class="badge">${m.paid?'✅ دفع':'⏳ بانتظار'}</span>
         ${isManager ? `<button class="small secondary" onclick="togglePaid('${m.name}')">دفع</button>` : ''}
       </span>
@@ -764,9 +725,7 @@ function renderMy(){
     ${drawHtml}
     <div class="big-code">${myJamiaCode}</div>
     <p class="center" style="font-size:12px">كود الدعوة</p>
-
     ${scheduleHtml}
-
     <h3 style="margin-top:16px">🎡 سحب الأدوار (دائرة دوّارة)</h3>
     <p style="font-size:13px;color:#8fa3c0">الدائرة تدور بعدد الأعضاء الموجودين فعلياً وتتوقف عند الفائز.</p>
     <div class="wheel-wrap">
@@ -776,309 +735,167 @@ function renderMy(){
       <div id="spinResult"></div>
     </div>
     ${orderHtml}
-
     ${logsHtml}
-
     ${requestsHtml}
-
     <h3 style="margin-top:14px">الأعضاء (إدارة الدفع):</h3>
     ${membersHtml}
-
     <button class="secondary" onclick="shareJamia('${myJamiaCode}')">🔗 مشاركة قبض الجمعية</button>
     <div id="shareBox"></div>
     <button class="secondary" onclick="copyCode('${myJamiaCode}')">نسخ كود الدعوة</button>
-    ${leaveBtn}
-  `;
+    ${leaveBtn}`;
 
   drawWheel(j.members.map(m=>m.name), wheelAngle);
 }
 
 function toggleMask(id, btn){
-  const el = document.getElementById(id);
-  if(!el) return;
+  const el = document.getElementById(id); if(!el) return;
   el.classList.toggle('masked');
   btn.textContent = el.classList.contains('masked') ? '👁️ كشف المبلغ' : '🙈 إخفاء المبلغ';
 }
 
-/* ===== موعد السحب ===== */
 function computeNextDraw(j){
   if(!j.start) return null;
-  const start = new Date(j.start);
-  if(isNaN(start)) return null;
-  const now = new Date();
-  const step = j.type==='weekly' ? 7 : 30;
+  const start = new Date(j.start); if(isNaN(start)) return null;
+  const now = new Date(); const step = j.type==='weekly' ? 7 : 30;
   let next = new Date(start.getTime());
-  while(next < now){
-    next = new Date(next.getTime() + step*24*3600*1000);
-  }
+  while(next < now){ next = new Date(next.getTime() + step*24*3600*1000); }
   const diff = Math.ceil((next - now)/(24*3600*1000));
   return `${next.toLocaleDateString('ar-SY', {year:'numeric',month:'long',day:'numeric'})} (بعد ${diff} يوم)`;
 }
 
-/* ===== دفع/استلام ===== */
-function togglePaid(name){
-  const j = jamias[myJamiaCode];
-  if(!j) return;
+async function togglePaid(name){
+  await loadJamiasFromFirestore();
+  const j = jamias[myJamiaCode]; if(!j) return;
   const isManager = myProfile && j.creator === myProfile.name;
   if(!isManager){ alert('فقط المالك يمكنه تعديل الدفع'); return; }
-  const m = j.members.find(x=>x.name===name);
-  if(!m) return;
+  const m = j.members.find(x=>x.name===name); if(!m) return;
   m.paid = !m.paid;
   const stamp = nowStamp();
-  if(m.paid){
-    m.paidAt = stamp.iso;
-    m.paidDisplay = stamp.display;
-    logAction(myJamiaCode, 'receive', name, stamp.display);
-  } else {
-    m.paidAt = null;
-    m.paidDisplay = null;
-    logAction(myJamiaCode, 'pay', name, 'إلغاء الاستلام - ' + stamp.display);
-  }
-  save();
+  if(m.paid){ m.paidAt = stamp.iso; m.paidDisplay = stamp.display; logAction(myJamiaCode, 'receive', name, stamp.display); }
+  else { m.paidAt = null; m.paidDisplay = null; logAction(myJamiaCode, 'pay', name, 'إلغاء الاستلام - ' + stamp.display); }
+  await saveJamiaToFirestore(myJamiaCode);
   renderMy();
 }
 
-/* ===== حفظ مبلغ العضو ===== */
-function setAmount(name, value){
-  const j = jamias[myJamiaCode];
-  if(!j) return;
+async function setAmount(name, value){
+  await loadJamiasFromFirestore();
+  const j = jamias[myJamiaCode]; if(!j) return;
   const isManager = myProfile && j.creator === myProfile.name;
   if(!isManager){ alert('فقط المالك يمكنه تعديل المبلغ'); return; }
-  const m = j.members.find(x=>x.name===name);
-  if(!m) return;
+  const m = j.members.find(x=>x.name===name); if(!m) return;
   m.amountPaid = value;
   const stamp = nowStamp();
   logAction(myJamiaCode, 'amount', name, 'المبلغ: ' + value + ' - ' + stamp.display);
-  save();
+  await saveJamiaToFirestore(myJamiaCode);
   renderMy();
 }
 
-/* ===== مغادرة (طلب للمالك) ===== */
-function leaveJamia(){
-  requestLeave(myJamiaCode);
-}
+function leaveJamia(){ requestLeave(myJamiaCode); }
 
-/* ===== عجلة دوّارة حقيقية ===== */
-let wheelAngle = 0;
-let wheelSpinning = false;
-
+/* ===== العجلة ===== */
+let wheelAngle = 0, wheelSpinning = false;
 function drawWheel(names, currentAngle=0){
-  const canvas = document.getElementById('wheelCanvas');
-  if(!canvas) return;
+  const canvas = document.getElementById('wheelCanvas'); if(!canvas) return;
   const ctx = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height;
-  const cx = w/2, cy = h/2, r = Math.min(w,h)/2 - 8;
+  const w = canvas.width, h = canvas.height, cx = w/2, cy = h/2, r = Math.min(w,h)/2 - 8;
   ctx.clearRect(0,0,w,h);
-
   const n = names.length;
-  if(n===0){
-    ctx.fillStyle='#8fa3c0'; ctx.font='16px sans-serif'; ctx.textAlign='center';
-    ctx.fillText('لا يوجد أعضاء', cx, cy);
-    return;
-  }
+  if(n===0){ ctx.fillStyle='#8fa3c0'; ctx.font='16px sans-serif'; ctx.textAlign='center'; ctx.fillText('لا يوجد أعضاء', cx, cy); return; }
   const angle = 2*Math.PI/n;
   const colors = ['#f5c542','#3498db','#22c55e','#e74c3c','#e67e22','#9b59b6','#1abc9c','#f39c12'];
-
-  ctx.beginPath();
-  ctx.arc(cx,cy,r+4,0,2*Math.PI);
-  ctx.fillStyle='#0d1f3c';
-  ctx.fill();
-
+  ctx.beginPath(); ctx.arc(cx,cy,r+4,0,2*Math.PI); ctx.fillStyle='#0d1f3c'; ctx.fill();
   for(let i=0;i<n;i++){
-    const start = i*angle + currentAngle;
-    const end = start + angle;
-    ctx.beginPath();
-    ctx.moveTo(cx,cy);
-    ctx.arc(cx,cy,r,start,end);
-    ctx.closePath();
-    ctx.fillStyle = colors[i%colors.length];
-    ctx.fill();
-    ctx.strokeStyle = '#0a1628';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(cx,cy);
-    ctx.rotate(start + angle/2);
-    ctx.textAlign='right';
-    ctx.fillStyle='#0a1628';
-    ctx.font='bold 13px sans-serif';
+    const start = i*angle + currentAngle, end = start + angle;
+    ctx.beginPath(); ctx.moveTo(cx,cy); ctx.arc(cx,cy,r,start,end); ctx.closePath();
+    ctx.fillStyle = colors[i%colors.length]; ctx.fill();
+    ctx.strokeStyle = '#0a1628'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.save(); ctx.translate(cx,cy); ctx.rotate(start + angle/2);
+    ctx.textAlign='right'; ctx.fillStyle='#0a1628'; ctx.font='bold 13px sans-serif';
     const shortName = names[i].length > 14 ? names[i].slice(0,14)+'…' : names[i];
-    ctx.fillText(shortName, r-12, 5);
-    ctx.restore();
+    ctx.fillText(shortName, r-12, 5); ctx.restore();
   }
-
-  ctx.beginPath();
-  ctx.arc(cx,cy,22,0,2*Math.PI);
-  ctx.fillStyle='#0d1f3c';
-  ctx.fill();
-  ctx.strokeStyle='#f5c542';
-  ctx.lineWidth=3;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.moveTo(cx, 8);
-  ctx.lineTo(cx-10, 28);
-  ctx.lineTo(cx+10, 28);
-  ctx.closePath();
-  ctx.fillStyle='#f5c542';
-  ctx.fill();
+  ctx.beginPath(); ctx.arc(cx,cy,22,0,2*Math.PI); ctx.fillStyle='#0d1f3c'; ctx.fill();
+  ctx.strokeStyle='#f5c542'; ctx.lineWidth=3; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 8); ctx.lineTo(cx-10, 28); ctx.lineTo(cx+10, 28); ctx.closePath(); ctx.fillStyle='#f5c542'; ctx.fill();
 }
 
-function spinWheel(code){
-  const j = jamias[code];
-  if(!j || wheelSpinning) return;
+async function spinWheel(code){
+  await loadJamiasFromFirestore();
+  const j = jamias[code]; if(!j || wheelSpinning) return;
   const isManager = myProfile && j.creator === myProfile.name;
   if(!isManager){ alert('فقط المالك يمكنه تدوير العجلة'); return; }
-  const names = j.members.map(m=>m.name);
-  if(names.length===0){ alert('لا يوجد أعضاء'); return; }
-
-  wheelSpinning = true;
-  const btn = document.getElementById('spinBtn');
-  if(btn) btn.disabled = true;
-
-  const totalSpin = 360 * 6 + Math.random()*360;
-  const startAngle = wheelAngle;
-  const duration = 3500;
-  const startTime = performance.now();
-
+  const names = j.members.map(m=>m.name); if(names.length===0){ alert('لا يوجد أعضاء'); return; }
+  wheelSpinning = true; const btn = document.getElementById('spinBtn'); if(btn) btn.disabled = true;
+  const totalSpin = 360 * 6 + Math.random()*360, startAngle = wheelAngle, duration = 3500, startTime = performance.now();
   function animate(now){
     const t = Math.min((now - startTime)/duration, 1);
     const eased = 1 - Math.pow(1-t, 3);
     const currentAngle = startAngle + (totalSpin * Math.PI/180) * eased;
     drawWheel(names, currentAngle);
-
-    if(t < 1){
-      requestAnimationFrame(animate);
-    } else {
-      wheelAngle = currentAngle % (2*Math.PI);
-      wheelSpinning = false;
-      if(btn) btn.disabled = false;
-
-      const n = names.length;
-      const slice = 2*Math.PI/n;
+    if(t < 1){ requestAnimationFrame(animate); }
+    else {
+      wheelAngle = currentAngle % (2*Math.PI); wheelSpinning = false; if(btn) btn.disabled = false;
+      const n = names.length, slice = 2*Math.PI/n;
       const pointerAngle = (Math.PI*1.5 - wheelAngle) % (2*Math.PI);
       const normalized = ((pointerAngle % (2*Math.PI)) + 2*Math.PI) % (2*Math.PI);
       const idx = Math.floor(normalized / slice) % n;
       const chosen = names[idx];
-
       const resBox = document.getElementById('spinResult');
-      if(resBox){
-        resBox.innerHTML = `<div class="result-box">🎉 نتيجة السحب<br><b>${chosen}</b><br><span style="font-size:12px;color:#8fa3c0">تم حفظ النتيجة</span></div>`;
-      }
-
+      if(resBox) resBox.innerHTML = `<div class="result-box">🎉 نتيجة السحب<br><b>${chosen}</b><br><span style="font-size:12px;color:#8fa3c0">تم حفظ النتيجة</span></div>`;
       if(!Array.isArray(j.orderResult)) j.orderResult = [];
       if(!j.orderResult.includes(chosen)) j.orderResult.push(chosen);
       logAction(code, 'receive', chosen, 'سحب الدور');
-      save();
+      await saveJamiaToFirestore(code);
       renderMy();
     }
   }
   requestAnimationFrame(animate);
 }
 
-/* ===== مشاركة الجمعية ===== */
+/* ===== مشاركة ===== */
 function buildShareData(code){
-  const j = jamias[code];
-  if(!j) return null;
-  return {
-    code,
-    name: j.name,
-    type: j.type,
-    amount: j.amount,
-    currency: j.currency,
-    total: j.total,
-    start: j.start,
-    creator: j.creator,
-    members: j.members.map(m=>({
-      name: m.name,
-      phone: m.phone,
-      role: m.role,
-      paid: m.paid,
-      order: m.order,
-      joinedDisplay: m.joinedDisplay,
-      paidDisplay: m.paidDisplay,
-      amountPaid: m.amountPaid || '',
-      accessCode: m.accessCode || ''
-    })),
-    orderResult: j.orderResult || [],
-    logs: j.logs || [],
-    joinRequests: j.joinRequests || [],
-    leaveRequests: j.leaveRequests || []
-  };
+  const j = jamias[code]; if(!j) return null;
+  return { code, name:j.name, type:j.type, amount:j.amount, currency:j.currency, total:j.total, start:j.start, creator:j.creator,
+    members: j.members.map(m=>({ name:m.name, phone:m.phone, role:m.role, paid:m.paid, order:m.order, joinedDisplay:m.joinedDisplay, paidDisplay:m.paidDisplay, amountPaid:m.amountPaid||'', accessCode:m.accessCode||'' })),
+    orderResult:j.orderResult||[], logs:j.logs||[], joinRequests:j.joinRequests||[], leaveRequests:j.leaveRequests||[] };
 }
-
 function genAccessCode(){
-  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const N = '23456789';
-  let p1 = '', p2 = '';
+  const L='ABCDEFGHJKLMNPQRSTUVWXYZ', N='23456789'; let p1='', p2='';
   for(let i=0;i<4;i++) p1 += (i%2===0) ? L[Math.floor(Math.random()*L.length)] : N[Math.floor(Math.random()*N.length)];
   for(let i=0;i<4;i++) p2 += (i%2===0) ? N[Math.floor(Math.random()*N.length)] : L[Math.floor(Math.random()*L.length)];
   return p1 + '-' + p2;
 }
-
-function shareJamia(code){
-  const j = jamias[code];
-  if(!j){ alert('لا توجد جمعية'); return; }
+async function shareJamia(code){
+  await loadJamiasFromFirestore();
+  const j = jamias[code]; if(!j){ alert('لا توجد جمعية'); return; }
   const isManager = myProfile && j.creator === myProfile.name;
   if(!isManager){ alert('فقط المالك يمكنه مشاركة الجمعية'); return; }
-
-  // توليد أكواد فريدة لكل عضو (مع التحقق من التفرد)
-  const usedCodes = new Set();
+  const usedCodes = new Set(); j.members.forEach(m=>{ if(m.accessCode) usedCodes.add(m.accessCode); });
   j.members.forEach(m=>{
-    if(m.accessCode) usedCodes.add(m.accessCode);
+    if(!m.accessCode){ let newCode = genAccessCode(), tries = 0;
+      while(usedCodes.has(newCode) && tries < 50){ newCode = genAccessCode(); tries++; }
+      usedCodes.add(newCode); m.accessCode = newCode; }
   });
-  j.members.forEach(m=>{
-    if(!m.accessCode){
-      let newCode = genAccessCode();
-      let tries = 0;
-      while(usedCodes.has(newCode) && tries < 50){
-        newCode = genAccessCode();
-        tries++;
-      }
-      usedCodes.add(newCode);
-      m.accessCode = newCode;
-    }
-  });
-  save();
-
+  await saveJamiaToFirestore(code);
   const data = buildShareData(code);
   const json = JSON.stringify(data);
   const encoded = btoa(unescape(encodeURIComponent(json)));
   const url = location.origin + location.pathname + '#share=' + encoded;
-
-  const codesRows = data.members.map(m=>`
-    <tr>
-      <td>${m.name}</td>
-      <td><span class="access-code-chip" onclick="copyAccessCode('${m.accessCode}')">${m.accessCode}</span></td>
-    </tr>
-  `).join('');
-
+  const codesRows = data.members.map(m=>`<tr><td>${m.name}</td><td><span class="access-code-chip" onclick="copyAccessCode('${m.accessCode}')">${m.accessCode}</span></td></tr>`).join('');
   const box = document.getElementById('shareBox');
   if(box){
     box.innerHTML = `
       <div class="share-box" id="shareUrl">${url}</div>
       <button class="secondary" onclick="copyShare('${url}')">📋 نسخ رابط المشاركة</button>
       <p style="font-size:12px;color:#8fa3c0;margin-top:6px">أرسل الرابط للأعضاء. كل عضو يحتاج <b>كود وصول خاص به</b> ليرى البيانات.</p>
-
       <h3 style="margin-top:14px">🔑 أكواد وصول الأعضاء</h3>
-      <table class="access-codes-table">
-        <thead><tr><th>العضو</th><th>كود الوصول</th></tr></thead>
-        <tbody>${codesRows}</tbody>
-      </table>
-      <p style="font-size:12px;color:#8fa3c0;margin-top:6px">اضغط على أي كود لنسخه ثم أرسله لصاحبه.</p>
-    `;
+      <table class="access-codes-table"><thead><tr><th>العضو</th><th>كود الوصول</th></tr></thead><tbody>${codesRows}</tbody></table>
+      <p style="font-size:12px;color:#8fa3c0;margin-top:6px">اضغط على أي كود لنسخه ثم أرسله لصاحبه.</p>`;
   }
   try{ navigator.clipboard.writeText(url); }catch(e){}
 }
-
-function copyShare(url){
-  navigator.clipboard.writeText(url).then(()=>alert('تم نسخ رابط المشاركة ✅'));
-}
-
-function copyAccessCode(c){
-  navigator.clipboard.writeText(c).then(()=>alert('تم نسخ الكود ✅'));
-}
+function copyShare(url){ navigator.clipboard.writeText(url).then(()=>alert('تم نسخ رابط المشاركة ✅')); }
+function copyAccessCode(c){ navigator.clipboard.writeText(c).then(()=>alert('تم نسخ الكود ✅')); }
 
 /* ===== تحميل بيانات المشاركة ===== */
 function loadSharedData(){
@@ -1088,78 +905,44 @@ function loadSharedData(){
     const encoded = hash.slice(7);
     const json = decodeURIComponent(escape(atob(encoded)));
     const data = JSON.parse(json);
-    if(!data || !Array.isArray(data.members)){
-      alert('رابط المشاركة غير صالح');
-      return false;
-    }
-    sharedDataTemp = data;
-    readOnlyMode = true;
-
+    if(!data || !Array.isArray(data.members)){ alert('رابط المشاركة غير صالح'); return false; }
+    sharedDataTemp = data; readOnlyMode = true;
     document.getElementById('splash').classList.add('hide');
-    const ls = document.getElementById('loginScreen');
-    ls.classList.remove('show');
-    ls.classList.add('hide');
+    const ls = document.getElementById('loginScreen'); ls.classList.remove('show'); ls.classList.add('hide');
     document.getElementById('accessScreen').classList.add('show');
     return true;
-  }catch(e){
-    alert('رابط المشاركة غير صالح');
-    return false;
-  }
+  }catch(e){ alert('رابط المشاركة غير صالح'); return false; }
 }
-
-/* ===== التحقق من كود الوصول ===== */
 function verifyAccessCode(){
   const input = document.getElementById('accessCodeInput').value.trim().toUpperCase();
   const err = document.getElementById('accessErr');
-
   if(!input){ err.textContent = '❌ أدخل كود الوصول'; return; }
   if(!sharedDataTemp){ err.textContent = '❌ لا توجد بيانات'; return; }
-
   const member = sharedDataTemp.members.find(m => (m.accessCode || '').toUpperCase() === input);
-  if(!member){
-    err.textContent = '❌ كود الوصول غير صحيح';
-    return;
-  }
-  err.textContent = '';
-  accessGranted = true;
+  if(!member){ err.textContent = '❌ كود الوصول غير صحيح'; return; }
+  err.textContent = ''; accessGranted = true;
   document.getElementById('accessScreen').classList.remove('show');
   renderSharedView(sharedDataTemp, member.name);
 }
-
 function renderSharedView(data, viewerName){
   document.getElementById('splash').classList.add('hide');
-  const ls = document.getElementById('loginScreen');
-  ls.classList.add('hide');
-  ls.classList.remove('show');
-
-  const app = document.getElementById('app');
-  app.classList.add('show');
-
+  const ls = document.getElementById('loginScreen'); ls.classList.add('hide'); ls.classList.remove('show');
+  const app = document.getElementById('app'); app.classList.add('show');
   document.querySelector('.tabs').style.display = 'none';
   document.getElementById('myNameBadge').textContent = '👁️ مشاهدة فقط';
   document.querySelector('header .logout').style.display = 'none';
-
   ['create','join'].forEach(x=>document.getElementById('tab-'+x).classList.add('hidden'));
   document.getElementById('tab-my').classList.remove('hidden');
-
   const box = document.getElementById('myJamiaBox');
   const curLabel = data.currency==='new' ? 'ليرة سورية جديدة' : 'ليرة سورية قديمة';
-
   const drawDate = computeNextDraw(data);
-  const drawHtml = drawDate
-    ? `<div class="draw-date"><div class="label">📅 موعد السحب القادم</div><div class="value">${drawDate}</div></div>`
-    : '';
-
-  const nextTurnName = data.orderResult && data.orderResult.length
-    ? data.orderResult[0]
-    : (data.members[0] ? data.members[0].name : null);
-
+  const drawHtml = drawDate ? `<div class="draw-date"><div class="label">📅 موعد السحب القادم</div><div class="value">${drawDate}</div></div>` : '';
+  const nextTurnName = data.orderResult && data.orderResult.length ? data.orderResult[0] : (data.members[0] ? data.members[0].name : null);
   let scheduleRows = data.members.map((m,i)=>{
     const turn = (data.orderResult && data.orderResult[i]) ? data.orderResult[i] : '—';
     const isCurrent = nextTurnName === turn;
     return `<tr class="${isCurrent?'current-turn':''}">
-      <td>${i+1}</td>
-      <td><b>${m.name}</b> ${m.role==='مدير'?'👑':''}</td>
+      <td>${i+1}</td><td><b>${m.name}</b> ${m.role==='مدير'?'👑':''}</td>
       <td style="font-size:11px;color:#8fa3c0">${m.joinedDisplay||'—'}</td>
       <td>${turn}</td>
       <td class="${m.paid?'paid-yes':'paid-no'}">${m.paid?'✅ دفع':'⏳ بانتظار'}</td>
@@ -1167,51 +950,29 @@ function renderSharedView(data, viewerName){
       <td>${m.amountPaid||'—'}</td>
     </tr>`;
   }).join('');
-
   const scheduleHtml = `
     <h3 style="margin-top:16px">📋 الجدول المنظم (مشاهدة)</h3>
-    <table class="schedule-table">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>العضو</th>
-          <th>تاريخ الانضمام</th>
-          <th>الدور</th>
-          <th>الحالة</th>
-          <th>تاريخ الاستلام</th>
-          <th>المبلغ المقبوض</th>
-        </tr>
-      </thead>
-      <tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody>
-    </table>
-  `;
-
+    <table class="schedule-table"><thead><tr>
+      <th>#</th><th>العضو</th><th>تاريخ الانضمام</th><th>الدور</th><th>الحالة</th><th>تاريخ الاستلام</th><th>المبلغ المقبوض</th>
+    </tr></thead><tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody></table>`;
   const logs = (data.logs || []).slice().reverse();
   const logsHtml = `
     <h3 style="margin-top:16px">🕘 سجل العمليات</h3>
     <div class="log-box">
       ${logs.length ? logs.map(l=>`
-        <div class="log-item">
-          <span>
-            <span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">
-              ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}
-            </span>
-            — <b>${l.member}</b>
-          </span>
-          <span class="log-time">${l.display}</span>
-        </div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}
-    </div>
-  `;
-
+        <div class="log-item"><span>
+          <span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">
+            ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}
+          </span> — <b>${l.member}</b></span>
+          <span class="log-time">${l.display}</span></div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}
+    </div>`;
   let orderHtml = '';
   if(data.orderResult && data.orderResult.length){
     orderHtml = `<h3 style="margin-top:14px">🎯 ترتيب الأدوار بعد السحب (محفوظ)</h3>
       <ul class="order-list">${data.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>الدور ${i+1}</b></li>`).join('')}</ul>`;
   }
-
   const totalPaid = data.members.reduce((s,m)=> s + (parseFloat(m.amountPaid)||0), 0);
   const totalExpected = (parseFloat(data.amount)||0) * data.members.length;
-
   box.innerHTML = `
     <div class="readonly-banner">👁️ مرحباً ${viewerName||''} — وضع المشاهدة فقط</div>
     <h3>${data.name}</h3>
@@ -1220,33 +981,23 @@ function renderSharedView(data, viewerName){
     ${drawHtml}
     <div class="big-code">${data.code}</div>
     <p class="center" style="font-size:12px">كود الجمعية</p>
-
     ${scheduleHtml}
-
     <h3 style="margin-top:16px">🎡 سحب الأدوار (دائرة دوّارة)</h3>
-    <div class="wheel-wrap">
-      <div class="pointer">▼</div>
-      <canvas id="wheelCanvas" width="300" height="300"></canvas>
-      <div id="spinResult"></div>
-    </div>
+    <div class="wheel-wrap"><div class="pointer">▼</div><canvas id="wheelCanvas" width="300" height="300"></canvas><div id="spinResult"></div></div>
     ${orderHtml}
-
     <h3 style="margin-top:16px">💰 ملخص القبض</h3>
-    <div class="member-total">
-      المبلغ المقبوض: <b>${totalPaid}</b> (${curLabel})<br>
-      <span style="font-size:12px;color:#8fa3c0">المتوقع: ${totalExpected} (${curLabel})</span>
-    </div>
-
-    ${logsHtml}
-  `;
-
+    <div class="member-total">المبلغ المقبوض: <b>${totalPaid}</b> (${curLabel})<br><span style="font-size:12px;color:#8fa3c0">المتوقع: ${totalExpected} (${curLabel})</span></div>
+    ${logsHtml}`;
   drawWheel(data.members.map(m=>m.name), 0);
 }
 
 /* ===== تشغيل ===== */
-if(!loadSharedData()){
-  if(myJamiaCode) renderMy();
-}
+(async function init(){
+  if(!loadSharedData()){
+    await loadJamiasFromFirestore();
+    if(myJamiaCode) renderMy();
+  }
+})();
 </script>
 </body>
 </html>
