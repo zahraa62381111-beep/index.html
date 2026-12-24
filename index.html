@@ -28,7 +28,7 @@ body{background:#0a1628;color:#fff;overflow-x:hidden}
 .f6{transform:rotateX(-90deg) translateZ(65px)}
 .r{background:#e74c3c}.g{background:#22c55e}.b{background:#3498db}.y{background:#f5c542}.w{background:#ecf0f1}.o{background:#e67e22}
 
-/* ===== شاشة تسجيل الدخول المنعزلة ===== */
+/* ===== شاشة تسجيل الدخول ===== */
 #loginScreen{position:fixed;inset:0;background:radial-gradient(circle at center,#162a4a,#050a14);z-index:9000;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;transition:opacity .5s, visibility .5s}
 #loginScreen.show{display:flex}
 #loginScreen.hide{opacity:0;visibility:hidden;pointer-events:none}
@@ -96,6 +96,9 @@ label input{width:auto;margin-top:3px}
 .log-item .join{color:#22c55e}
 .log-item .receive{color:#f5c542}
 .log-item .pay{color:#3498db}
+.log-item .leave{color:#e67e22}
+.log-item .reject{color:#e74c3c}
+.log-item .amount{color:#9b59b6}
 
 /* ===== وضع المشاهدة + المشاركة ===== */
 .readonly-banner{background:#1e3a5f;border:1px dashed var(--y);border-radius:10px;padding:10px;margin-bottom:10px;text-align:center;font-size:13px;color:var(--y)}
@@ -103,6 +106,30 @@ label input{width:auto;margin-top:3px}
 .share-box{background:#0b1a30;border:1px solid var(--y);border-radius:12px;padding:12px;margin-top:10px;word-break:break-all;font-size:12px;direction:ltr;text-align:left;color:#8fa3c0}
 .member-total{background:#1e3a5f;border-radius:10px;padding:10px;margin-top:10px;text-align:center;font-size:14px}
 .member-total b{color:var(--y);font-size:18px}
+
+/* ===== شاشة كود الوصول ===== */
+#accessScreen{position:fixed;inset:0;background:radial-gradient(circle at center,#162a4a,#050a14);z-index:9500;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+#accessScreen.show{display:flex}
+.access-box{background:var(--card);border:2px solid var(--y);border-radius:18px;padding:22px;max-width:400px;width:100%;box-shadow:0 0 40px rgba(245,197,66,.15)}
+.access-box h2{color:var(--y);text-align:center;font-size:20px;margin-bottom:6px}
+.access-box p{text-align:center;color:var(--muted);font-size:13px;margin-bottom:12px}
+.access-code-input{text-align:center;letter-spacing:3px;font-size:18px;text-transform:uppercase;font-weight:700}
+.access-err{color:#ff6b6b;font-size:13px;text-align:center;margin-top:8px;min-height:18px}
+.access-codes-table{width:100%;border-collapse:collapse;margin-top:10px;background:#0b1a30;border-radius:10px;overflow:hidden}
+.access-codes-table th{background:#1e3a5f;color:#f5c542;padding:8px;font-size:12px}
+.access-codes-table td{padding:8px;text-align:center;border-top:1px solid #1e3a5f;font-size:13px}
+.access-code-chip{background:#1e3a5f;color:#f5c542;padding:4px 10px;border-radius:8px;font-family:monospace;font-weight:700;letter-spacing:2px;cursor:pointer;display:inline-block}
+
+/* ===== طلبات الانضمام والمغادرة ===== */
+.request-box{background:#0b1a30;border:1px dashed #e67e22;border-radius:12px;padding:12px;margin-top:10px}
+.request-item{display:flex;justify-content:space-between;align-items:center;padding:8px;border-bottom:1px solid #1e3a5f;gap:8px;flex-wrap:wrap}
+.request-item:last-child{border-bottom:none}
+.request-item .req-info{font-size:13px;color:#dbe6f5}
+.request-item .req-time{font-size:11px;color:#8fa3c0;direction:ltr}
+.request-actions{display:flex;gap:6px}
+.btn-approve{background:#22c55e;color:#fff;width:auto;padding:6px 12px;font-size:12px;margin:0}
+.btn-reject{background:#e74c3c;color:#fff;width:auto;padding:6px 12px;font-size:12px;margin:0}
+.pending-banner{background:#3d2a00;border:1px solid #e67e22;border-radius:10px;padding:12px;margin-top:10px;text-align:center;font-size:13px;color:#f5c542}
 
 /* ===== التطبيق ===== */
 .app{max-width:900px;margin:0 auto;padding:16px;display:none}
@@ -133,25 +160,33 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
   <div class="status" id="splashStatus">جاري ترتيب المكعب...</div>
 </div>
 
-<!-- ===== شاشة تسجيل الدخول المنعزلة ===== -->
+<!-- ===== شاشة تسجيل الدخول ===== -->
 <div id="loginScreen">
   <div class="login-box">
     <h2>🔐 تسجيل الدخول</h2>
     <p class="sub">أدخل معلوماتك للدخول إلى جمعية العائلة</p>
-
     <span class="field-label">الاسم الثلاثي</span>
     <div class="name-row">
       <input id="loginFirst" placeholder="الاسم">
       <input id="loginFather" placeholder="اسم الأب">
       <input id="loginLast" placeholder="الكنية">
     </div>
-
     <span class="field-label">رقم الهاتف السوري</span>
     <input id="loginPhone" placeholder="+9639XXXXXXXX أو 09XXXXXXXX" inputmode="tel">
     <div class="phone-hint">📱 رقم هاتف سوري يبدأ بـ +963 أو 09</div>
-
     <button onclick="doLogin()">دخول ✅</button>
     <div id="loginError" style="color:#ff6b6b;font-size:13px;text-align:center;margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- ===== شاشة كود الوصول ===== -->
+<div id="accessScreen">
+  <div class="access-box">
+    <h2>🔑 كود الوصول</h2>
+    <p>أدخل كود الوصول الخاص بك لمشاهدة تفاصيل الجمعية</p>
+    <input id="accessCodeInput" class="access-code-input" placeholder="XXXX-XXXX" maxlength="12">
+    <button onclick="verifyAccessCode()">دخول ✅</button>
+    <div class="access-err" id="accessErr"></div>
   </div>
 </div>
 
@@ -179,9 +214,8 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
         <option value="weekly">🗓️ جمعية أسبوعية - القبض كل أسبوع</option>
         <option value="monthly">📅 جمعية شهرية - القبض كل شهر</option>
       </select>
-
       <div class="currency-note">
-        <b>💱 العملة السورية حصراً:</b> أدخل المبلغ بالليرة السورية واختر إذا كانت العملة <b>قديمة</b> (ما قبل التغيير) أو <b>جديدة</b> (بعد التغيير).
+        <b>💱 العملة السورية حصراً:</b> أدخل المبلغ بالليرة السورية واختر إذا كانت العملة <b>قديمة</b> أو <b>جديدة</b>.
       </div>
       <input id="jamiaAmount" type="number" placeholder="مبلغ الحصة بالليرة السورية - مثال: 50000">
       <select id="jamiaCurrency">
@@ -189,7 +223,6 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
         <option value="new">🇸🇾 ليرة سورية جديدة</option>
       </select>
       <div id="currencyHint" class="currency-note"></div>
-
       <input id="jamiaMembers" type="number" placeholder="عدد الأعضاء - مثال: 10">
       <input id="jamiaStart" type="date">
       <div class="terms">
@@ -224,7 +257,7 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
         </ul>
         <label><input type="checkbox" id="agreeJoin"> قرأت الشروط وأوافق عليها جميعاً</label>
       </div>
-      <button onclick="joinJamia()">انضمام للجمعية ✅</button>
+      <button onclick="joinJamia()">إرسال طلب الانضمام ✅</button>
       <div id="joinResult"></div>
     </div>
   </div>
@@ -242,6 +275,27 @@ let myJamiaCode = localStorage.getItem('my_jamia') || '';
 let myName = localStorage.getItem('my_name') || '';
 let myProfile = JSON.parse(localStorage.getItem('my_profile') || 'null');
 let readOnlyMode = false;
+let sharedDataTemp = null;
+let accessGranted = false;
+
+/* ===== بصمة الجهاز ===== */
+function getDeviceId(){
+  let id = localStorage.getItem('family_device_id');
+  if(!id){
+    id = 'DEV-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,10);
+    localStorage.setItem('family_device_id', id);
+  }
+  return id;
+}
+
+function isOwnerDevice(){
+  const ownerDevice = localStorage.getItem('family_owner_device');
+  if(!ownerDevice){
+    localStorage.setItem('family_owner_device', getDeviceId());
+    return true;
+  }
+  return ownerDevice === getDeviceId();
+}
 
 /* ===== الوقت التلقائي ===== */
 function nowStamp(){
@@ -354,6 +408,12 @@ function enterApp(){
   document.getElementById('creatorDisplay').textContent = myName;
   document.getElementById('joinDisplay').textContent = myName;
   if(myJamiaCode) renderMy();
+
+  if(!isOwnerDevice()){
+    const tabCreate = document.getElementById('tabCreate');
+    if(tabCreate) tabCreate.style.display = 'none';
+    showTab('join');
+  }
 }
 
 function logout(){
@@ -374,6 +434,10 @@ function logout(){
 
 /* ===== التبويبات ===== */
 function showTab(t){
+  if(t === 'create' && !isOwnerDevice()){
+    alert('إنشاء الجمعية متاح فقط من متصفح جهازك الخاص');
+    return;
+  }
   ['create','join','my'].forEach(x=>{
     document.getElementById('tab-'+x).classList.toggle('hidden', x!==t);
     document.getElementById('tab'+x.charAt(0).toUpperCase()+x.slice(1)).classList.toggle('active', x===t);
@@ -411,6 +475,7 @@ document.getElementById('currencyHint').innerHTML = currencyHintText('old');
 
 /* ===== إنشاء جمعية ===== */
 function createJamia(){
+  if(!isOwnerDevice()){ alert('إنشاء الجمعية متاح فقط من متصفح جهازك الخاص'); return; }
   if(!myProfile){ alert('سجّل الدخول أولاً'); return; }
   const jName=document.getElementById('jamiaName').value.trim();
   const type=document.getElementById('jamiaType').value;
@@ -420,6 +485,7 @@ function createJamia(){
   const start=document.getElementById('jamiaStart').value;
   const agree=document.getElementById('agreeCreate').checked;
   if(!jName||!amount||!count){ alert('عبي كل الحقول'); return; }
+  if(parseInt(count) < 1){ alert('عدد الأعضاء يجب أن يكون 1 على الأقل'); return; }
   if(!agree){ alert('لازم توافق على الشروط أولاً'); return; }
   const code=genCode();
   const stamp = nowStamp();
@@ -433,7 +499,9 @@ function createJamia(){
     }],
     orderResult:null,
     logs:[{type:'join', member:myProfile.name, extra: stamp.display, iso:stamp.iso, display:stamp.display, ts:Date.now()}],
-    created:Date.now()
+    created:Date.now(),
+    joinRequests: [],
+    leaveRequests: []
   };
   save();
   myJamiaCode=code;
@@ -447,7 +515,7 @@ function createJamia(){
 
 function copyCode(c){ navigator.clipboard.writeText('كود جمعية العائلة: '+c).then(()=>alert('تم النسخ ✅')); }
 
-/* ===== انضمام ===== */
+/* ===== انضمام (طلب موافقة) ===== */
 function joinJamia(){
   if(!myProfile){ alert('سجّل الدخول أولاً'); return; }
   const code=document.getElementById('joinCode').value.trim().toUpperCase();
@@ -458,17 +526,100 @@ function joinJamia(){
   if(!j){ document.getElementById('joinResult').innerHTML='<p style="color:#ff6b6b">❌ الكود غلط</p>'; return; }
   if(j.members.find(m=>m.name===myProfile.name)){ alert('انت منضم أصلاً'); return; }
   if(j.members.length>=j.total){ alert('الجمعية اكتملت'); return; }
+  if(!Array.isArray(j.joinRequests)) j.joinRequests = [];
+  if(j.joinRequests.find(r=>r.name===myProfile.name)){ alert('طلبك قيد المراجعة'); return; }
+
+  const stamp = nowStamp();
+  j.joinRequests.push({
+    name: myProfile.name,
+    first: myProfile.first,
+    father: myProfile.father,
+    last: myProfile.last,
+    phone: myProfile.phone,
+    requestedAt: stamp.iso,
+    requestedDisplay: stamp.display
+  });
+  save();
+  document.getElementById('joinResult').innerHTML = `
+    <div class="pending-banner">
+      ⏳ تم إرسال طلب الانضمام إلى مالك الجمعية<br>
+      <b>${myProfile.name}</b><br>
+      <span style="font-size:12px;color:#8fa3c0">سيتم إشعارك بعد الموافقة</span>
+    </div>
+  `;
+}
+
+/* ===== إدارة طلبات الانضمام ===== */
+function approveJoin(code, name){
+  const j = jamias[code];
+  if(!j) return;
+  if(!Array.isArray(j.joinRequests)) return;
+  const req = j.joinRequests.find(r=>r.name===name);
+  if(!req) return;
+  if(j.members.find(m=>m.name===name)){ alert('العضو موجود'); return; }
+  if(j.members.length>=j.total){ alert('الجمعية اكتملت'); return; }
+
   const stamp = nowStamp();
   j.members.push({
-    name:myProfile.name, first:myProfile.first, father:myProfile.father, last:myProfile.last,
-    phone:myProfile.phone, role:'عضو', paid:false, order:j.members.length+1,
+    name:req.name, first:req.first, father:req.father, last:req.last,
+    phone:req.phone, role:'عضو', paid:false, order:j.members.length+1,
     joinedAt: stamp.iso, joinedDisplay: stamp.display
   });
-  logAction(code, 'join', myProfile.name, stamp.display);
+  j.joinRequests = j.joinRequests.filter(r=>r.name!==name);
+  logAction(code, 'join', name, 'موافقة على الانضمام - ' + stamp.display);
   save();
-  myJamiaCode=code;
-  localStorage.setItem('my_jamia',code);
-  showTab('my');
+  renderMy();
+}
+
+function rejectJoin(code, name){
+  const j = jamias[code];
+  if(!j) return;
+  if(!Array.isArray(j.joinRequests)) return;
+  j.joinRequests = j.joinRequests.filter(r=>r.name!==name);
+  logAction(code, 'reject', name, 'رفض الانضمام');
+  save();
+  renderMy();
+}
+
+/* ===== إدارة طلبات المغادرة ===== */
+function requestLeave(code){
+  const j = jamias[code];
+  if(!j) return;
+  if(j.creator === myProfile.name){ alert('المدير لا يمكنه مغادرة الجمعية'); return; }
+  if(!confirm('هل تريد إرسال طلب مغادرة للمالك؟')) return;
+  if(!Array.isArray(j.leaveRequests)) j.leaveRequests = [];
+  if(j.leaveRequests.find(r=>r.name===myProfile.name)){ alert('طلبك قيد المراجعة'); return; }
+
+  const stamp = nowStamp();
+  j.leaveRequests.push({
+    name: myProfile.name,
+    requestedAt: stamp.iso,
+    requestedDisplay: stamp.display
+  });
+  logAction(code, 'leaveReq', myProfile.name, 'طلب مغادرة - ' + stamp.display);
+  save();
+  alert('تم إرسال طلب المغادرة للمالك. لن تُحذف حتى يوافق.');
+  renderMy();
+}
+
+function approveLeave(code, name){
+  const j = jamias[code];
+  if(!j) return;
+  if(j.creator === name){ alert('لا يمكن موافقة مغادرة المدير'); return; }
+  j.members = j.members.filter(m=>m.name!==name);
+  j.leaveRequests = (j.leaveRequests||[]).filter(r=>r.name!==name);
+  logAction(code, 'leave', name, 'موافقة على المغادرة - ' + nowStamp().display);
+  save();
+  renderMy();
+}
+
+function rejectLeave(code, name){
+  const j = jamias[code];
+  if(!j) return;
+  j.leaveRequests = (j.leaveRequests||[]).filter(r=>r.name!==name);
+  logAction(code, 'reject', name, 'رفض طلب المغادرة');
+  save();
+  renderMy();
 }
 
 /* ===== عرض جمعيتي ===== */
@@ -532,8 +683,8 @@ function renderMy(){
       ${logs.length ? logs.map(l=>`
         <div class="log-item">
           <span>
-            <span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':'pay'}">
-              ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':'↩️ إلغاء استلام'}
+            <span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">
+              ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}
             </span>
             — <b>${l.member}</b>
           </span>
@@ -541,6 +692,42 @@ function renderMy(){
         </div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}
     </div>
   `;
+
+  let requestsHtml = '';
+  if(isManager){
+    const joinReqs = (j.joinRequests || []);
+    const leaveReqs = (j.leaveRequests || []);
+    const joinRows = joinReqs.map(r=>`
+      <div class="request-item">
+        <div>
+          <div class="req-info"><b>${r.name}</b> — 📱 ${r.phone||'—'}</div>
+          <div class="req-time">🕘 ${r.requestedDisplay||'—'}</div>
+        </div>
+        <div class="request-actions">
+          <button class="btn-approve" onclick="approveJoin('${myJamiaCode}','${r.name}')">✅ موافقة</button>
+          <button class="btn-reject" onclick="rejectJoin('${myJamiaCode}','${r.name}')">❌ رفض</button>
+        </div>
+      </div>
+    `).join('');
+    const leaveRows = leaveReqs.map(r=>`
+      <div class="request-item">
+        <div>
+          <div class="req-info"><b>${r.name}</b> يطلب المغادرة</div>
+          <div class="req-time">🕘 ${r.requestedDisplay||'—'}</div>
+        </div>
+        <div class="request-actions">
+          <button class="btn-approve" onclick="approveLeave('${myJamiaCode}','${r.name}')">✅ موافقة</button>
+          <button class="btn-reject" onclick="rejectLeave('${myJamiaCode}','${r.name}')">❌ رفض</button>
+        </div>
+      </div>
+    `).join('');
+    requestsHtml = `
+      <h3 style="margin-top:16px">📥 طلبات الانضمام</h3>
+      ${joinReqs.length ? `<div class="request-box">${joinRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات انضمام</p>'}
+      <h3 style="margin-top:14px">🚪 طلبات المغادرة</h3>
+      ${leaveReqs.length ? `<div class="request-box">${leaveRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات مغادرة</p>'}
+    `;
+  }
 
   let membersHtml = j.members.map((m,i)=>`
     <div class="member">
@@ -565,6 +752,11 @@ function renderMy(){
       <ul class="order-list">${j.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>الدور ${i+1}</b></li>`).join('')}</ul>`;
   }
 
+  const pendingLeave = (j.leaveRequests||[]).some(r=>r.name===myProfile.name);
+  const leaveBtn = isManager ? '' : (pendingLeave
+    ? `<button class="secondary" disabled>⏳ طلب المغادرة قيد المراجعة</button>`
+    : `<button class="danger" onclick="leaveJamia()">مغادرة الجمعية</button>`);
+
   box.innerHTML=`
     <h3>${j.name}</h3>
     <p>📅 ${j.type==='weekly'?'أسبوعية':'شهرية'} | 💰 الحصة: ${maskedAmount}</p>
@@ -587,13 +779,15 @@ function renderMy(){
 
     ${logsHtml}
 
+    ${requestsHtml}
+
     <h3 style="margin-top:14px">الأعضاء (إدارة الدفع):</h3>
     ${membersHtml}
 
     <button class="secondary" onclick="shareJamia('${myJamiaCode}')">🔗 مشاركة قبض الجمعية</button>
     <div id="shareBox"></div>
     <button class="secondary" onclick="copyCode('${myJamiaCode}')">نسخ كود الدعوة</button>
-    <button class="danger" onclick="leaveJamia()">مغادرة الجمعية</button>
+    ${leaveBtn}
   `;
 
   drawWheel(j.members.map(m=>m.name), wheelAngle);
@@ -624,6 +818,9 @@ function computeNextDraw(j){
 /* ===== دفع/استلام ===== */
 function togglePaid(name){
   const j = jamias[myJamiaCode];
+  if(!j) return;
+  const isManager = myProfile && j.creator === myProfile.name;
+  if(!isManager){ alert('فقط المالك يمكنه تعديل الدفع'); return; }
   const m = j.members.find(x=>x.name===name);
   if(!m) return;
   m.paid = !m.paid;
@@ -644,20 +841,21 @@ function togglePaid(name){
 /* ===== حفظ مبلغ العضو ===== */
 function setAmount(name, value){
   const j = jamias[myJamiaCode];
+  if(!j) return;
+  const isManager = myProfile && j.creator === myProfile.name;
+  if(!isManager){ alert('فقط المالك يمكنه تعديل المبلغ'); return; }
   const m = j.members.find(x=>x.name===name);
   if(!m) return;
   m.amountPaid = value;
+  const stamp = nowStamp();
+  logAction(myJamiaCode, 'amount', name, 'المبلغ: ' + value + ' - ' + stamp.display);
   save();
+  renderMy();
 }
 
-/* ===== مغادرة ===== */
+/* ===== مغادرة (طلب للمالك) ===== */
 function leaveJamia(){
-  if(!confirm('متأكد بدك تغادر؟')) return;
-  const j=jamias[myJamiaCode];
-  j.members=j.members.filter(m=>m.name!==myProfile.name);
-  save();
-  myJamiaCode=''; localStorage.removeItem('my_jamia');
-  renderMy();
+  requestLeave(myJamiaCode);
 }
 
 /* ===== عجلة دوّارة حقيقية ===== */
@@ -730,6 +928,8 @@ function drawWheel(names, currentAngle=0){
 function spinWheel(code){
   const j = jamias[code];
   if(!j || wheelSpinning) return;
+  const isManager = myProfile && j.creator === myProfile.name;
+  if(!isManager){ alert('فقط المالك يمكنه تدوير العجلة'); return; }
   const names = j.members.map(m=>m.name);
   if(names.length===0){ alert('لا يوجد أعضاء'); return; }
 
@@ -798,27 +998,75 @@ function buildShareData(code){
       order: m.order,
       joinedDisplay: m.joinedDisplay,
       paidDisplay: m.paidDisplay,
-      amountPaid: m.amountPaid || ''
+      amountPaid: m.amountPaid || '',
+      accessCode: m.accessCode || ''
     })),
     orderResult: j.orderResult || [],
-    logs: j.logs || []
+    logs: j.logs || [],
+    joinRequests: j.joinRequests || [],
+    leaveRequests: j.leaveRequests || []
   };
 }
 
-function shareJamia(code){
-  const data = buildShareData(code);
-  if(!data){ alert('لا توجد جمعية'); return; }
+function genAccessCode(){
+  const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const N = '23456789';
+  let p1 = '', p2 = '';
+  for(let i=0;i<4;i++) p1 += (i%2===0) ? L[Math.floor(Math.random()*L.length)] : N[Math.floor(Math.random()*N.length)];
+  for(let i=0;i<4;i++) p2 += (i%2===0) ? N[Math.floor(Math.random()*N.length)] : L[Math.floor(Math.random()*L.length)];
+  return p1 + '-' + p2;
+}
 
+function shareJamia(code){
+  const j = jamias[code];
+  if(!j){ alert('لا توجد جمعية'); return; }
+  const isManager = myProfile && j.creator === myProfile.name;
+  if(!isManager){ alert('فقط المالك يمكنه مشاركة الجمعية'); return; }
+
+  // توليد أكواد فريدة لكل عضو (مع التحقق من التفرد)
+  const usedCodes = new Set();
+  j.members.forEach(m=>{
+    if(m.accessCode) usedCodes.add(m.accessCode);
+  });
+  j.members.forEach(m=>{
+    if(!m.accessCode){
+      let newCode = genAccessCode();
+      let tries = 0;
+      while(usedCodes.has(newCode) && tries < 50){
+        newCode = genAccessCode();
+        tries++;
+      }
+      usedCodes.add(newCode);
+      m.accessCode = newCode;
+    }
+  });
+  save();
+
+  const data = buildShareData(code);
   const json = JSON.stringify(data);
   const encoded = btoa(unescape(encodeURIComponent(json)));
   const url = location.origin + location.pathname + '#share=' + encoded;
+
+  const codesRows = data.members.map(m=>`
+    <tr>
+      <td>${m.name}</td>
+      <td><span class="access-code-chip" onclick="copyAccessCode('${m.accessCode}')">${m.accessCode}</span></td>
+    </tr>
+  `).join('');
 
   const box = document.getElementById('shareBox');
   if(box){
     box.innerHTML = `
       <div class="share-box" id="shareUrl">${url}</div>
       <button class="secondary" onclick="copyShare('${url}')">📋 نسخ رابط المشاركة</button>
-      <p style="font-size:12px;color:#8fa3c0;margin-top:6px">من يفتح هذا الرابط يرى كل المعلومات <b>بدون القدرة على التعديل</b>.</p>
+      <p style="font-size:12px;color:#8fa3c0;margin-top:6px">أرسل الرابط للأعضاء. كل عضو يحتاج <b>كود وصول خاص به</b> ليرى البيانات.</p>
+
+      <h3 style="margin-top:14px">🔑 أكواد وصول الأعضاء</h3>
+      <table class="access-codes-table">
+        <thead><tr><th>العضو</th><th>كود الوصول</th></tr></thead>
+        <tbody>${codesRows}</tbody>
+      </table>
+      <p style="font-size:12px;color:#8fa3c0;margin-top:6px">اضغط على أي كود لنسخه ثم أرسله لصاحبه.</p>
     `;
   }
   try{ navigator.clipboard.writeText(url); }catch(e){}
@@ -826,6 +1074,10 @@ function shareJamia(code){
 
 function copyShare(url){
   navigator.clipboard.writeText(url).then(()=>alert('تم نسخ رابط المشاركة ✅'));
+}
+
+function copyAccessCode(c){
+  navigator.clipboard.writeText(c).then(()=>alert('تم نسخ الكود ✅'));
 }
 
 /* ===== تحميل بيانات المشاركة ===== */
@@ -836,8 +1088,18 @@ function loadSharedData(){
     const encoded = hash.slice(7);
     const json = decodeURIComponent(escape(atob(encoded)));
     const data = JSON.parse(json);
+    if(!data || !Array.isArray(data.members)){
+      alert('رابط المشاركة غير صالح');
+      return false;
+    }
+    sharedDataTemp = data;
     readOnlyMode = true;
-    renderSharedView(data);
+
+    document.getElementById('splash').classList.add('hide');
+    const ls = document.getElementById('loginScreen');
+    ls.classList.remove('show');
+    ls.classList.add('hide');
+    document.getElementById('accessScreen').classList.add('show');
     return true;
   }catch(e){
     alert('رابط المشاركة غير صالح');
@@ -845,7 +1107,26 @@ function loadSharedData(){
   }
 }
 
-function renderSharedView(data){
+/* ===== التحقق من كود الوصول ===== */
+function verifyAccessCode(){
+  const input = document.getElementById('accessCodeInput').value.trim().toUpperCase();
+  const err = document.getElementById('accessErr');
+
+  if(!input){ err.textContent = '❌ أدخل كود الوصول'; return; }
+  if(!sharedDataTemp){ err.textContent = '❌ لا توجد بيانات'; return; }
+
+  const member = sharedDataTemp.members.find(m => (m.accessCode || '').toUpperCase() === input);
+  if(!member){
+    err.textContent = '❌ كود الوصول غير صحيح';
+    return;
+  }
+  err.textContent = '';
+  accessGranted = true;
+  document.getElementById('accessScreen').classList.remove('show');
+  renderSharedView(sharedDataTemp, member.name);
+}
+
+function renderSharedView(data, viewerName){
   document.getElementById('splash').classList.add('hide');
   const ls = document.getElementById('loginScreen');
   ls.classList.add('hide');
@@ -912,8 +1193,8 @@ function renderSharedView(data){
       ${logs.length ? logs.map(l=>`
         <div class="log-item">
           <span>
-            <span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':'pay'}">
-              ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':'↩️ إلغاء استلام'}
+            <span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">
+              ${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}
             </span>
             — <b>${l.member}</b>
           </span>
@@ -922,11 +1203,17 @@ function renderSharedView(data){
     </div>
   `;
 
+  let orderHtml = '';
+  if(data.orderResult && data.orderResult.length){
+    orderHtml = `<h3 style="margin-top:14px">🎯 ترتيب الأدوار بعد السحب (محفوظ)</h3>
+      <ul class="order-list">${data.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>الدور ${i+1}</b></li>`).join('')}</ul>`;
+  }
+
   const totalPaid = data.members.reduce((s,m)=> s + (parseFloat(m.amountPaid)||0), 0);
   const totalExpected = (parseFloat(data.amount)||0) * data.members.length;
 
   box.innerHTML = `
-    <div class="readonly-banner">👁️ أنت في وضع المشاهدة فقط — لا يمكنك التعديل</div>
+    <div class="readonly-banner">👁️ مرحباً ${viewerName||''} — وضع المشاهدة فقط</div>
     <h3>${data.name}</h3>
     <p>📅 ${data.type==='weekly'?'أسبوعية':'شهرية'} | 💰 الحصة: ${data.amount} (${curLabel})</p>
     <p>👥 ${data.members.length}/${data.total}</p>
@@ -936,6 +1223,14 @@ function renderSharedView(data){
 
     ${scheduleHtml}
 
+    <h3 style="margin-top:16px">🎡 سحب الأدوار (دائرة دوّارة)</h3>
+    <div class="wheel-wrap">
+      <div class="pointer">▼</div>
+      <canvas id="wheelCanvas" width="300" height="300"></canvas>
+      <div id="spinResult"></div>
+    </div>
+    ${orderHtml}
+
     <h3 style="margin-top:16px">💰 ملخص القبض</h3>
     <div class="member-total">
       المبلغ المقبوض: <b>${totalPaid}</b> (${curLabel})<br>
@@ -944,6 +1239,8 @@ function renderSharedView(data){
 
     ${logsHtml}
   `;
+
+  drawWheel(data.members.map(m=>m.name), 0);
 }
 
 /* ===== تشغيل ===== */
