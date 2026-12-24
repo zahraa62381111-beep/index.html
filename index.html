@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>جمعية العائلة</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,sans-serif}
+body{background:#0a1628;color:#fff;overflow-x:hidden}
+:root{--y:#f5c542;--navy:#0d1f3c;--card:#162a4a;--border:#1e3a5f;--muted:#8fa3c0}
+
+/* ===== شاشة المكعب ===== */
+#splash{position:fixed;inset:0;background:radial-gradient(circle at center,#162a4a,#050a14);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .6s, visibility .6s}
+#splash.hide{opacity:0;visibility:hidden;pointer-events:none}
+#splash h1{font-size:28px;color:var(--y)}
+#splash p{color:var(--muted);font-size:14px}
+#splash .status{font-size:13px;color:#f5c542;min-height:20px}
+.cube-scene{width:150px;height:150px;perspective:900px}
+.cube{width:100%;height:100%;position:relative;transform-style:preserve-3d;animation:spin 2s linear infinite}
+@keyframes spin{from{transform:rotateX(-20deg) rotateY(0)}to{transform:rotateX(-20deg) rotateY(360deg)}}
+.face{position:absolute;width:150px;height:150px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:4px;padding:6px;background:#111;border-radius:10px}
+.face span{border-radius:4px;transition:background .6s}
+.f1{transform:rotateY(0) translateZ(75px)}
+.f2{transform:rotateY(90deg) translateZ(75px)}
+.f3{transform:rotateY(180deg) translateZ(75px)}
+.f4{transform:rotateY(-90deg) translateZ(75px)}
+.f5{transform:rotateX(90deg) translateZ(75px)}
+.f6{transform:rotateX(-90deg) translateZ(75px)}
+.r{background:#e74c3c}.g{background:#22c55e}.b{background:#3498db}.y{background:#f5c542}.w{background:#ecf0f1}.o{background:#e67e22}
+
+/* لما يتصلح: كل وجه لون واحد */
+#splash.fixing .cube{animation:swingFix 1.6s ease-in-out forwards}
+@keyframes swingFix{
+  0%{transform:rotateX(-20deg) rotateY(0) rotateZ(0) scale(1)}
+  25%{transform:rotateX(-10deg) rotateY(90deg) rotateZ(12deg) scale(1.1)}
+  50%{transform:rotateX(-15deg) rotateY(180deg) rotateZ(-12deg) scale(1.15)}
+  75%{transform:rotateX(-20deg) rotateY(270deg) rotateZ(6deg) scale(1.05)}
+  100%{transform:rotateX(-20deg) rotateY(360deg) rotateZ(0) scale(1)}
+}
+#splash.fixed .f1 span{background:#e74c3c !important}
+#splash.fixed .f2 span{background:#22c55e !important}
+#splash.fixed .f3 span{background:#3498db !important}
+#splash.fixed .f4 span{background:#f5c542 !important}
+#splash.fixed .f5 span{background:#ecf0f1 !important}
+#splash.fixed .f6 span{background:#e67e22 !important}
+#splash.fixed .cube{animation:donePulse .8s ease}
+@keyframes donePulse{0%{transform:rotateX(-20deg) rotateY(360deg) scale(1)}50%{transform:rotateX(-20deg) rotateY(360deg) scale(1.15)}100%{transform:rotateX(-20deg) rotateY(360deg) scale(1)}}
+
+/* ===== التطبيق ===== */
+.app{max-width:900px;margin:0 auto;padding:16px;display:none}
+.app.show{display:block;animation:fade .5s}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+header{display:flex;justify-content:space-between;align-items:center;background:var(--navy);padding:14px 16px;border-radius:14px;border:2px solid var(--y);margin-bottom:14px}
+header b{color:var(--y);font-size:20px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px}
+input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:#0b1a30;color:#fff;font-size:15px;margin-top:8px}
+button{width:100%;padding:12px;border-radius:10px;border:none;background:var(--y);color:#0a1628;font-weight:700;cursor:pointer;font-size:15px;margin-top:10px}
+button.secondary{background:#1e3a5f;color:#fff}
+button.danger{background:#e74c3c;color:#fff}
+button.small{width:auto;padding:6px 14px;font-size:13px;margin:0}
+h3{color:var(--y);margin-bottom:6px}
+p,li{font-size:14px;line-height:1.7;color:#dbe6f5}
+ul{padding-right:18px}
+.member{display:flex;justify-content:space-between;align-items:center;background:#0b1a30;padding:10px 12px;border-radius:10px;margin-top:8px;border:1px solid var(--border)}
+.badge{font-size:12px;background:#0b1a30;border:1px solid var(--y);color:var(--y);padding:4px 10px;border-radius:99px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;background:#0b1a30;color:#8fa3c0}
+.tabs button.active{background:var(--y);color:#0a1628}
+.hidden{display:none}
+.terms{background:#0b1a30;border:1px dashed var(--y);border-radius:12px;padding:12px;margin-top:10px}
+label{font-size:13px;color:#8fa3c0;display:flex;gap:8px;align-items:flex-start;margin-top:10px;line-height:1.6}
+label input{width:auto;margin-top:3px}
+.center{text-align:center}
+.big-code{font-size:32px;letter-spacing:4px;color:var(--y);font-weight:800;text-align:center;background:#0b1a30;padding:14px;border-radius:12px;border:1px dashed var(--y);margin-top:10px}
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <div class="cube-scene">
+    <div class="cube" id="cube">
+      <div class="face f1"><span class="r"></span><span class="y"></span><span class="b"></span><span class="g"></span><span class="r"></span><span class="w"></span><span class="b"></span><span class="o"></span><span class="g"></span></div>
+      <div class="face f2"><span class="g"></span><span class="r"></span><span class="y"></span><span class="w"></span><span class="b"></span><span class="o"></span><span class="y"></span><span class="g"></span><span class="r"></span></div>
+      <div class="face f3"><span class="y"></span><span class="b"></span><span class="o"></span><span class="r"></span><span class="g"></span><span class="y"></span><span class="w"></span><span class="r"></span><span class="b"></span></div>
+      <div class="face f4"><span class="o"></span><span class="w"></span><span class="g"></span><span class="y"></span><span class="o"></span><span class="r"></span><span class="b"></span><span class="y"></span><span class="w"></span></div>
+      <div class="face f5"><span class="w"></span><span class="o"></span><span class="r"></span><span class="g"></span><span class="y"></span><span class="b"></span><span class="o"></span><span class="w"></span><span class="g"></span></div>
+      <div class="face f6"><span class="b"></span><span class="g"></span><span class="w"></span><span class="o"></span><span class="r"></span><span class="y"></span><span class="g"></span><span class="b"></span><span class="o"></span></div>
+    </div>
+  </div>
+  <h1>جمعية العائلة 👨‍👩‍👧‍👦</h1>
+  <p>جمعيتنا... ثقتنا... عيلتنا</p>
+  <div class="status" id="splashStatus">جاري ترتيب المكعب...</div>
+</div>
+
+<div class="app" id="app">
+  <header>
+    <div><b>🧩 جمعية العائلة</b><div style="font-size:12px;color:#8fa3c0">ادخار جماعي بأمان وثقة</div></div>
+    <span class="badge" id="myNameBadge">زائر</span>
+  </header>
+  <div class="tabs">
+    <button id="tabCreate" class="active" onclick="showTab('create')">إنشاء جمعية</button>
+    <button id="tabJoin" onclick="showTab('join')">انضمام</button>
+    <button id="tabMy" onclick="showTab('my')">جمعيتي</button>
+  </div>
+  <div id="tab-create">
+    <div class="card">
+      <h3>✨ أنشئ جمعية جديدة</h3>
+      <input id="creatorName" placeholder="اسمك الكامل">
+      <input id="jamiaName" placeholder="اسم الجمعية - مثال: جمعية عيلة أحمد">
+      <select id="jamiaType">
+        <option value="weekly">🗓️ جمعية أسبوعية - القبض كل أسبوع</option>
+        <option value="monthly">📅 جمعية شهرية - القبض كل شهر</option>
+      </select>
+      <input id="jamiaAmount" type="number" placeholder="مبلغ الحصة - مثال: 50000">
+      <input id="jamiaMembers" type="number" placeholder="عدد الأعضاء - مثال: 10">
+      <input id="jamiaStart" type="date">
+      <div class="terms">
+        <b style="color:#f5c542">📜 شروط الالتزام:</b>
+        <ul>
+          <li>الالتزام بدفع الحصة في موعدها دون تأخير</li>
+          <li>من يتأخر يومين يتحمل غرامة يتفق عليها الأعضاء</li>
+          <li>لا يمكن الانسحاب بعد بدء الجمعية إلا بموافقة الجميع</li>
+          <li>الدور حسب الترتيب المتفق عليه ولا يتغير إلا بموافقة الجميع</li>
+          <li>المعلومات والأسماء والمبالغ سرية داخل الجمعية فقط</li>
+        </ul>
+        <label><input type="checkbox" id="agreeCreate"> أوافق على جميع الشروط وأتحمل المسؤولية الكاملة عن إدارة الجمعية</label>
+      </div>
+      <button onclick="createJamia()">إنشاء الجمعية والحصول على كود الدعوة</button>
+      <div id="createResult"></div>
+    </div>
+  </div>
+  <div id="tab-join" class="hidden">
+    <div class="card">
+      <h3>🔗 انضم لجمعية</h3>
+      <input id="joinName" placeholder="اسمك الكامل">
+      <input id="joinCode" placeholder="كود الدعوة - مثال: FAM123" style="text-transform:uppercase">
+      <div class="terms">
+        <b style="color:#f5c542">📜 شروط الانضمام:</b>
+        <ul>
+          <li>أتعهد بدفع حصتي كاملة وفي وقتها</li>
+          <li>أوافق على دوري في القبض ولا أطالب بتغييره</li>
+          <li>أوافق أن معلوماتي تبقى داخل الجمعية فقط</li>
+          <li>في حال التأخر أتحمل ما يتفق عليه الأعضاء</li>
+          <li>أنا من العائلة / الأصدقاء المقربين وأعرف أعضاء الجمعية</li>
+        </ul>
+        <label><input type="checkbox" id="agreeJoin"> قرأت الشروط وأوافق عليها جميعاً</label>
+      </div>
+      <button onclick="joinJamia()">انضمام للجمعية ✅</button>
+      <div id="joinResult"></div>
+    </div>
+  </div>
+  <div id="tab-my" class="hidden">
+    <div class="card" id="myJamiaBox"><p class="center">لسا ما انضميت لأي جمعية.<br>أنشئ جمعية أو انضم بكود دعوة.</p></div>
+  </div>
+  <div class="card center" style="font-size:12px;color:#8fa3c0">جمعية العائلة - مبنية على الثقة والمحبة ❤️<br>المنصة للتنظيم فقط، والمسؤولية المالية على الأعضاء.</div>
+</div>
+
+<script>
+let jamias = JSON.parse(localStorage.getItem('family_jamias') || '{}');
+let myJamiaCode = localStorage.getItem('my_jamia') || '';
+let myName = localStorage.getItem('my_name') || '';
+
+// ===== تسلسل المكعب: يدور مخربط -> يتأرجح ويتصلح -> يفتح الموقع =====
+const splash = document.getElementById('splash');
+const statusEl = document.getElementById('splashStatus');
+
+// بعد ثانيتين: بلش التأرجح والتصليح
+setTimeout(()=>{
+  splash.classList.add('fixing');
+  statusEl.textContent = 'عم يتصلح... 🧩';
+  // بعد 0.8 ثانية من التأرجح، خلي الألوان تترتب
+  setTimeout(()=>{ splash.classList.add('fixed'); statusEl.textContent = 'انحل! ✅ أهلاً فيك'; }, 800);
+}, 2000);
+
+// بعد 3.8 ثانية: افتح الموقع
+setTimeout(()=>{
+  splash.classList.add('hide');
+  document.getElementById('app').classList.add('show');
+  if(myName) document.getElementById('myNameBadge').textContent = myName;
+  if(myJamiaCode) renderMy();
+}, 3800);
+
+function showTab(t){
+  ['create','join','my'].forEach(x=>{
+    document.getElementById('tab-'+x).classList.toggle('hidden', x!==t);
+    document.getElementById('tab'+x.charAt(0).toUpperCase()+x.slice(1)).classList.toggle('active', x===t);
+  });
+  if(t==='my') renderMy();
+}
+function genCode(){ const L='ABCDEFGHJKLMNPQRSTUVWXYZ'; let s='FAM'; for(let i=0;i<3;i++) s+=L[Math.floor(Math.random()*L.length)]; return s; }
+function save(){ localStorage.setItem('family_jamias', JSON.stringify(jamias)); }
+function createJamia(){
+  const name=document.getElementById('creatorName').value.trim();
+  const jName=document.getElementById('jamiaName').value.trim();
+  const type=document.getElementById('jamiaType').value;
+  const amount=document.getElementById('jamiaAmount').value;
+  const count=document.getElementById('jamiaMembers').value;
+  const start=document.getElementById('jamiaStart').value;
+  const agree=document.getElementById('agreeCreate').checked;
+  if(!name||!jName||!amount||!count){ alert('عبي كل الحقول'); return; }
+  if(!agree){ alert('لازم توافق على الشروط أولاً'); return; }
+  const code=genCode();
+  jamias[code]={name:jName,creator:name,type,amount,total:parseInt(count),start,members:[{name,role:'مدير',paid:false,order:1}],created:Date.now()};
+  save(); myJamiaCode=code; myName=name;
+  localStorage.setItem('my_jamia',code); localStorage.setItem('my_name',name);
+  document.getElementById('myNameBadge').textContent=name;
+  document.getElementById('createResult').innerHTML=`<div class="big-code">${code}</div><p class="center">✅ تم إنشاء الجمعية<br>اعطي هاد الكود لعيلتك</p><button class="secondary" onclick="copyCode('${code}')">نسخ كود الدعوة</button><button onclick="showTab('my')">روح لجمعيتي</button>`;
+}
+function copyCode(c){ navigator.clipboard.writeText('كود جمعية العائلة: '+c).then(()=>alert('تم النسخ ✅')); }
+function joinJamia(){
+  const name=document.getElementById('joinName').value.trim();
+  const code=document.getElementById('joinCode').value.trim().toUpperCase();
+  const agree=document.getElementById('agreeJoin').checked;
+  if(!name||!code){ alert('اكتب اسمك والكود'); return; }
+  if(!agree){ alert('لازم توافق على الشروط أولاً'); return; }
+  const j=jamias[code];
+  if(!j){ document.getElementById('joinResult').innerHTML='<p style="color:#ff6b6b">❌ الكود غلط</p>'; return; }
+  if(j.members.find(m=>m.name===name)){ alert('انت منضم أصلاً'); return; }
+  if(j.members.length>=j.total){ alert('الجمعية اكتملت'); return; }
+  j.members.push({name,role:'عضو',paid:false,order:j.members.length+1});
+  save(); myJamiaCode=code; myName=name;
+  localStorage.setItem('my_jamia',code); localStorage.setItem('my_name',name);
+  document.getElementById('myNameBadge').textContent=name;
+  showTab('my');
+}
+function renderMy(){
+  const box=document.getElementById('myJamiaBox');
+  if(!myJamiaCode||!jamias[myJamiaCode]){ box.innerHTML='<p class="center">لسا ما انضميت لأي جمعية.</p>'; return; }
+  const j=jamias[myJamiaCode];
+  let membersHtml=j.members.map((m,i)=>`<div class="member"><span>${i+1}. ${m.name} ${m.role==='مدير'?'👑':''}</span><span><span class="badge">${m.paid?'✅ دفع':'⏳ بانتظار'}</span> <button class="small secondary" onclick="togglePaid('${m.name}')">دفع</button></span></div>`).join('');
+  box.innerHTML=`<h3>${j.name}</h3><p>📅 ${j.type==='weekly'?'أسبوعية':'شهرية'} | 💰 الحصة: ${j.amount} | 👥 ${j.members.length}/${j.total} | 🗓️ ${j.start||'—'}</p><div class="big-code">${myJamiaCode}</div><p class="center" style="font-size:12px">كود الدعوة</p><h3 style="margin-top:14px">الأعضاء والدور:</h3>${membersHtml}<button class="secondary" onclick="copyCode('${myJamiaCode}')">نسخ كود الدعوة</button><button class="danger" onclick="leaveJamia()">مغادرة الجمعية</button>`;
+}
+function togglePaid(name){ const j=jamias[myJamiaCode]; const m=j.members.find(x=>x.name===name); if(m) m.paid=!m.paid; save(); renderMy(); }
+function leaveJamia(){ if(!confirm('متأكد بدك تغادر؟')) return; const j=jamias[myJamiaCode]; j.members=j.members.filter(m=>m.name!==myName); save(); myJamiaCode=''; localStorage.removeItem('my_jamia'); renderMy(); }
+</script>
+</body>
+</html>
