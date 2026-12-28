@@ -125,6 +125,18 @@ header{display:flex;justify-content:space-between;align-items:center;background:
 header b{color:var(--y);font-size:18px}
 header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;color:#fff;margin:0}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px}
+
+/* ⬇️ جديد: شاشة دورك */
+.my-turn-box{background:linear-gradient(135deg,#1e3a5f,#0d1f3c);border:2px solid var(--y);border-radius:16px;padding:18px;margin-bottom:14px;text-align:center}
+.my-turn-box .label{font-size:13px;color:var(--muted)}
+.my-turn-box .turn-num{font-size:44px;color:var(--y);font-weight:900;line-height:1.1;margin:4px 0}
+.my-turn-box .turn-msg{font-size:14px;color:#dbe6f5;margin-top:6px;font-weight:600}
+.my-turn-box .turn-date{font-size:13px;color:var(--y);margin-top:8px;font-weight:700}
+.my-turn-box.is-me-now{animation:pulseGlow 1.8s infinite}
+@keyframes pulseGlow{0%,100%{box-shadow:0 0 0 rgba(245,197,66,.4)}50%{box-shadow:0 0 28px rgba(245,197,66,.8)}}
+.role-badge{font-size:11px;padding:3px 10px;border-radius:99px;font-weight:700;display:inline-block}
+.role-badge.manager{background:#f5c542;color:#0a1628}
+.role-badge.member{background:#1e3a5f;color:#8fa3c0}
 </style>
 </head>
 <body>
@@ -230,6 +242,7 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
           <li>أوافق أن معلوماتي تبقى داخل الجمعية فقط</li>
           <li>في حال التأخر أتحمل ما يتفق عليه الأعضاء</li>
           <li>أنا من العائلة / الأصدقاء المقربين وأعرف أعضاء الجمعية</li>
+          <li>الانضمام يتم بعد موافقة مدير الجمعية</li>
         </ul>
         <label><input type="checkbox" id="agreeJoin"> قرأت الشروط وأوافق عليها جميعاً</label>
       </div>
@@ -279,7 +292,6 @@ function getDeviceId(){
   if(!id){ id = 'DEV-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,10); localStorage.setItem('family_device_id', id); }
   return id;
 }
-/* تم إلغاء قفل الجهاز - أي حدا بيقدر ينشئ جمعيتو */
 function isOwnerDevice(){ return true; }
 function nowStamp(){
   const d = new Date();
@@ -329,13 +341,61 @@ function enterApp(){
   document.getElementById('myNameBadge').textContent = myName || 'زائر';
   document.getElementById('creatorDisplay').textContent = myName;
   document.getElementById('joinDisplay').textContent = myName;
-  if(myJamiaCode) renderMy();
+  // ⬇️ جديد: ابحث تلقائياً عن جمعية العضو
+  findMyJamiaByName().then(()=>{
+    if(myJamiaCode) renderMy();
+    adjustTabsByRole();
+  });
+}
+// ⬇️ جديد: البحث عن جمعية العضو تلقائياً
+async function findMyJamiaByName(){
+  if(!myProfile) return;
+  await loadJamiasFromFirestore();
+  // إذا كان محفوظ محلياً وما زال موجوداً — تحقق منه أولاً
+  if(myJamiaCode && jamias[myJamiaCode]){
+    const j = jamias[myJamiaCode];
+    if(j.members && j.members.some(m=>m.name===myProfile.name)) return;
+  }
+  // ابحث في كل الجمعيات
+  for(const code in jamias){
+    const j = jamias[code];
+    if(j.members && j.members.some(m=>m.name===myProfile.name)){
+      myJamiaCode = code;
+      localStorage.setItem('my_jamia', code);
+      return;
+    }
+  }
+  // إذا لم يجد — امسح الكود المحفوظ
+  myJamiaCode = '';
+  localStorage.removeItem('my_jamia');
+}
+// ⬇️ جديد: إخفاء التبويبات عن العضو العادي
+function adjustTabsByRole(){
+  if(!myJamiaCode || !jamias[myJamiaCode] || !myProfile) return;
+  const j = jamias[myJamiaCode];
+  const isManager = j.creator === myProfile.name;
+  const tabCreate = document.getElementById('tabCreate');
+  const tabJoin = document.getElementById('tabJoin');
+  const tabMy = document.getElementById('tabMy');
+  if(isManager){
+    tabCreate.style.display = '';
+    tabJoin.style.display = '';
+    tabMy.style.display = '';
+  } else {
+    // العضو: يرى جمعيتي فقط
+    tabCreate.style.display = 'none';
+    tabJoin.style.display = 'none';
+    tabMy.style.display = '';
+    showTab('my');
+  }
 }
 function logout(){
   if(!confirm('هل تريد تسجيل الخروج؟')) return;
   localStorage.removeItem('my_profile'); localStorage.removeItem('my_name'); localStorage.removeItem('my_jamia');
   myProfile = null; myName = ''; myJamiaCode = '';
   document.getElementById('app').classList.remove('show');
+  // إعادة إظهار التبويبات
+  ['tabCreate','tabJoin','tabMy'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display=''; });
   const ls = document.getElementById('loginScreen'); ls.classList.remove('hide'); ls.classList.add('show');
   document.getElementById('loginFirst').value = ''; document.getElementById('loginFather').value = ''; document.getElementById('loginLast').value = ''; document.getElementById('loginPhone').value = '';
 }
@@ -442,26 +502,100 @@ async function rejectLeave(code, name){
   logAction(code, 'reject', name, 'رفض طلب المغادرة');
   await saveJamiaToFirestore(code); renderMy();
 }
+// ⬇️ جديد: عرض طلبات الانضمام المعلقة للعضو
+async function renderPendingRequest(){
+  if(!myProfile || myJamiaCode) return '';
+  await loadJamiasFromFirestore();
+  let pendingHtml = '';
+  for(const code in jamias){
+    const j = jamias[code];
+    const req = (j.joinRequests||[]).find(r=>r.name === myProfile.name);
+    if(req){
+      pendingHtml += `<div class="pending-banner" style="margin-bottom:8px">
+        ⏳ طلب انضمامك لجمعية <b>${j.name}</b> (كود: ${code})<br>
+        <span style="font-size:12px;color:#8fa3c0">أُرسل: ${req.requestedDisplay||'—'}</span><br>
+        <span style="font-size:12px">بانتظار موافقة المدير 👑</span>
+      </div>`;
+    }
+  }
+  return pendingHtml;
+}
 async function renderMy(){
   const box=document.getElementById('myJamiaBox');
-  if(!myJamiaCode){ box.innerHTML='<p class="center">لسا ما انضميت لأي جمعية.</p>'; return; }
+  if(!myJamiaCode){
+    const pending = await renderPendingRequest();
+    box.innerHTML = pending || '<p class="center">لسا ما انضميت لأي جمعية.<br>أنشئ جمعية أو انضم بكود دعوة.</p>';
+    return;
+  }
   await loadJamiasFromFirestore();
   const j=jamias[myJamiaCode];
   if(!j){ box.innerHTML='<p class="center">الجمعية غير موجودة.</p>'; return; }
+
+  // ⬇️ تحديد الدور
   const isManager = myProfile && j.creator === myProfile.name;
+  const me = j.members.find(m=>m.name===myProfile.name);
+  const myOrder = me ? (me.order || j.members.indexOf(me)+1) : null;
+
   const curLabel = currencyLabel(j.currency);
   const maskedAmount = `<span class="masked" id="amtMask">${j.amount}</span> <span style="font-size:12px;color:#8fa3c0">(${curLabel})</span> <button class="small secondary" onclick="toggleMask('amtMask', this)">👁️ كشف المبلغ</button>`;
   const drawDate = computeNextDraw(j);
   const drawHtml = drawDate ? `<div class="draw-date"><div class="label">📅 موعد السحب القادم</div><div class="value">${drawDate}</div></div>` : `<div class="draw-date"><div class="label">📅 موعد السحب</div><div class="value">—</div></div>`;
-  const nextTurnName = j.orderResult && j.orderResult.length ? j.orderResult[0] : (j.members[0] ? j.members[0].name : null);
+
+  // ⬇️ الدور الحالي
+  const nextTurnName = j.orderResult && j.orderResult.length
+      ? j.orderResult[0]
+      : (j.members[0] ? j.members[0].name : null);
+
+  // ⬇️ شاشة "دوري"
+  let myTurnHtml = '';
+  if(me){
+    const paidBefore = j.members.filter(m=>m.paid && (m.order||999) < (myOrder||999)).length;
+    const myRemaining = Math.max(0, (myOrder||1) - 1 - paidBefore);
+    const isMyTurnNow = (nextTurnName === myProfile.name);
+    const myPaid = me.paid;
+    let msg = '';
+    if(myPaid) msg = '✅ استلمت دورك!';
+    else if(isMyTurnNow) msg = '🎉 دورك الآن — مستلم الجمعية قريباً!';
+    else if(myRemaining === 0) msg = '⏳ دورك هو التالي';
+    else msg = `⏳ باقي لك ${myRemaining} دور حتى تستلم`;
+    myTurnHtml = `<div class="my-turn-box ${isMyTurnNow && !myPaid ? 'is-me-now' : ''}">
+      <div class="label">🎯 دورك في الجمعية</div>
+      <div class="turn-num">${myPaid ? '✅' : (myOrder || '—')}</div>
+      <div class="turn-msg">${msg}</div>
+      ${me.paidDisplay ? `<div class="turn-date">💰 استلمت في: ${me.paidDisplay}</div>` : ''}
+    </div>`;
+  }
+
+  // ⬇️ جدول الجمعية
   let scheduleRows = j.members.map((m,i)=>{
     const turn = (j.orderResult && j.orderResult[i]) ? j.orderResult[i] : '—';
     const isCurrent = nextTurnName === turn;
-    return `<tr class="${isCurrent?'current-turn':''}"><td>${i+1}</td><td><b>${m.name}</b> ${m.role==='مدير'?'👑':''}</td><td style="font-size:11px;color:#8fa3c0">${m.joinedDisplay||'—'}</td><td>${turn}</td><td class="${m.paid?'paid-yes':'paid-no'}">${m.paid?'✅ دفع':'⏳ بانتظار'}</td><td style="font-size:11px;color:#8fa3c0">${m.paidDisplay||'—'}</td><td>${m.amountPaid||'—'}</td></tr>`;
+    const isMe = myProfile && m.name === myProfile.name;
+    return `<tr class="${isCurrent?'current-turn':''}" ${isMe?'style="outline:2px solid #f5c542"':''}>
+      <td>${i+1}</td>
+      <td><b>${m.name}</b> ${m.role==='مدير'?'👑':''} ${isMe?'<span class="role-badge member">أنت</span>':''}</td>
+      <td style="font-size:11px;color:#8fa3c0">${m.joinedDisplay||'—'}</td>
+      <td>${turn}</td>
+      <td class="${m.paid?'paid-yes':'paid-no'}">${m.paid?'✅ دفع':'⏳ بانتظار'}</td>
+      <td style="font-size:11px;color:#8fa3c0">${m.paidDisplay||'—'}</td>
+      <td>${m.amountPaid||'—'}</td>
+    </tr>`;
   }).join('');
-  const scheduleHtml = `<h3 style="margin-top:16px">📋 الجدول المنظم للجمعية</h3><table class="schedule-table"><thead><tr><th>#</th><th>العضو</th><th>تاريخ الانضمام</th><th>الدور</th><th>الحالة</th><th>تاريخ الاستلام</th><th>المبلغ المقبوض</th></tr></thead><tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody></table>`;
+  const scheduleHtml = `<h3 style="margin-top:16px">📋 جدول الجمعية (من سيرتاح ومتى)</h3>
+    <table class="schedule-table">
+      <thead><tr><th>#</th><th>العضو</th><th>انضم</th><th>الدور</th><th>الحالة</th><th>استلم في</th><th>المبلغ</th></tr></thead>
+      <tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody>
+    </table>`;
+
+  // ⬇️ سجل العمليات
   const logs = (j.logs || []).slice().reverse();
-  const logsHtml = `<h3 style="margin-top:16px">🕘 سجل العمليات (بالتاريخ والساعة)</h3><div class="log-box">${logs.length ? logs.map(l=>`<div class="log-item"><span><span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}</span> — <b>${l.member}</b></span><span class="log-time">${l.display}</span></div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}</div>`;
+  const logsHtml = `<h3 style="margin-top:16px">🕘 سجل العمليات</h3>
+    <div class="log-box">${logs.length ? logs.map(l=>`<div class="log-item">
+      <span><span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}</span> — <b>${l.member}</b></span>
+      <span class="log-time">${l.display}</span>
+    </div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}</div>`;
+
+  // ⬇️ طلبات المدير فقط
   let requestsHtml = '';
   if(isManager){
     const joinReqs = (j.joinRequests || []); const leaveReqs = (j.leaveRequests || []);
@@ -469,12 +603,72 @@ async function renderMy(){
     const leaveRows = leaveReqs.map(r=>`<div class="request-item"><div><div class="req-info"><b>${r.name}</b> يطلب المغادرة</div><div class="req-time">🕘 ${r.requestedDisplay||'—'}</div></div><div class="request-actions"><button class="btn-approve" onclick="approveLeave('${myJamiaCode}','${r.name}')">✅ موافقة</button><button class="btn-reject" onclick="rejectLeave('${myJamiaCode}','${r.name}')">❌ رفض</button></div></div>`).join('');
     requestsHtml = `<h3 style="margin-top:16px">📥 طلبات الانضمام</h3>${joinReqs.length ? `<div class="request-box">${joinRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات انضمام</p>'}<h3 style="margin-top:14px">🚪 طلبات المغادرة</h3>${leaveReqs.length ? `<div class="request-box">${leaveRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات مغادرة</p>'}`;
   }
-  let membersHtml = j.members.map((m,i)=>`<div class="member"><div><div>${i+1}. <b style="color:#fff">${m.name}</b> ${m.role==='مدير'?'👑':''}</div>${m.phone?`<div style="font-size:12px;color:#8fa3c0">📱 ${m.phone}</div>`:''}${m.joinedDisplay?`<div style="font-size:11px;color:#8fa3c0">🕘 انضم: ${m.joinedDisplay}</div>`:''}${m.paidDisplay?`<div style="font-size:11px;color:#8fa3c0">💰 استلم: ${m.paidDisplay}</div>`:''}</div><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${isManager ? `<input type="number" class="amount-input" value="${m.amountPaid||''}" placeholder="المبلغ المقبوض" onchange="setAmount('${m.name}', this.value)">` : (m.amountPaid ? `<span style="font-size:12px;color:#f5c542">💰 ${m.amountPaid}</span>` : '')}<span class="badge">${m.paid?'✅ دفع':'⏳ بانتظار'}</span>${isManager ? `<button class="small secondary" onclick="togglePaid('${m.name}')">دفع</button>` : ''}</span></div>`).join('');
+
+  // ⬇️ قائمة الأعضاء
+  let membersHtml = j.members.map((m,i)=>`<div class="member">
+    <div>
+      <div>${i+1}. <b style="color:#fff">${m.name}</b> ${m.role==='مدير'?'👑':''}${(myProfile && m.name===myProfile.name)?' <span class="role-badge member">أنت</span>':''}</div>
+      ${m.phone?`<div style="font-size:12px;color:#8fa3c0">📱 ${m.phone}</div>`:''}
+      ${m.joinedDisplay?`<div style="font-size:11px;color:#8fa3c0">🕘 انضم: ${m.joinedDisplay}</div>`:''}
+      ${m.paidDisplay?`<div style="font-size:11px;color:#8fa3c0">💰 استلم: ${m.paidDisplay}</div>`:''}
+    </div>
+    <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+      ${isManager ? `<input type="number" class="amount-input" value="${m.amountPaid||''}" placeholder="المبلغ المقبوض" onchange="setAmount('${m.name}', this.value)">` : (m.amountPaid ? `<span style="font-size:12px;color:#f5c542">💰 ${m.amountPaid}</span>` : '')}
+      <span class="badge">${m.paid?'✅ دفع':'⏳ بانتظار'}</span>
+      ${isManager ? `<button class="small secondary" onclick="togglePaid('${m.name}')">دفع</button>` : ''}
+    </span>
+  </div>`).join('');
+
+  // ⬇️ ترتيب الأدوار بعد السحب
   let orderHtml = '';
-  if(j.orderResult && j.orderResult.length){ orderHtml = `<h3 style="margin-top:14px">🎯 ترتيب الأدوار بعد السحب (محفوظ)</h3><ul class="order-list">${j.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>الدور ${i+1}</b></li>`).join('')}</ul>`; }
+  if(j.orderResult && j.orderResult.length){
+    orderHtml = `<h3 style="margin-top:14px">🎯 ترتيب الأدوار بعد السحب</h3>
+      <ul class="order-list">${j.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>${n===myProfile.name?'👈 دورك':`الدور ${i+1}`}</b></li>`).join('')}</ul>`;
+  }
+
+  // ⬇️ زر المغادرة (للأعضاء فقط)
   const pendingLeave = (j.leaveRequests||[]).some(r=>r.name===myProfile.name);
-  const leaveBtn = isManager ? '' : (pendingLeave ? `<button class="secondary" disabled>⏳ طلب المغادرة قيد المراجعة</button>` : `<button class="danger" onclick="leaveJamia()">مغادرة الجمعية</button>`);
-  box.innerHTML=`<h3>${j.name}</h3><p>📅 ${j.type==='weekly'?'أسبوعية':'شهرية'} | 💰 الحصة: ${maskedAmount}</p><p>👥 ${j.members.length}/${j.total}</p>${drawHtml}<div class="big-code">${myJamiaCode}</div><p class="center" style="font-size:12px">كود الدعوة - ابعتيه للعيلة</p>${scheduleHtml}<h3 style="margin-top:16px">🎡 سحب الأدوار (دائرة دوّارة)</h3><p style="font-size:13px;color:#8fa3c0">الدائرة تدور بعدد الأعضاء الموجودين فعلياً وتتوقف عند الفائز.</p><div class="wheel-wrap"><div class="pointer">▼</div><canvas id="wheelCanvas" width="300" height="300"></canvas><button onclick="spinWheel('${myJamiaCode}')" id="spinBtn">🎲 تدوير الدائرة</button><div id="spinResult"></div></div>${orderHtml}${logsHtml}${requestsHtml}<h3 style="margin-top:14px">الأعضاء (إدارة الدفع):</h3>${membersHtml}<button class="secondary" onclick="shareJamia('${myJamiaCode}')">🔗 مشاركة قبض الجمعية</button><div id="shareBox"></div><button class="secondary" onclick="copyCode('${myJamiaCode}')">نسخ كود الدعوة</button>${leaveBtn}`;
+  const leaveBtn = isManager ? '' : (pendingLeave
+      ? `<button class="secondary" disabled>⏳ طلب المغادرة قيد المراجعة</button>`
+      : `<button class="danger" onclick="leaveJamia()">مغادرة الجمعية</button>`);
+
+  // ⬇️ العجلة — زر التدوير للمدير فقط
+  const spinBtnHtml = isManager
+      ? `<button onclick="spinWheel('${myJamiaCode}')" id="spinBtn">🎲 تدوير الدائرة</button>`
+      : `<p style="font-size:12px;color:#8fa3c0">👑 المدير هو من يدير السحب</p>`;
+
+  // ⬇️ شعار الدور في الترويسة
+  const roleHeader = isManager
+      ? `<span class="role-badge manager">👑 مدير الجمعية</span>`
+      : `<span class="role-badge member">👤 عضو مشاهد</span>`;
+
+  box.innerHTML = `
+    ${roleHeader}
+    <h3 style="margin-top:8px">${j.name}</h3>
+    <p>📅 ${j.type==='weekly'?'أسبوعية':'شهرية'} | 💰 الحصة: ${maskedAmount}</p>
+    <p>👥 ${j.members.length}/${j.total}</p>
+    ${myTurnHtml}
+    ${drawHtml}
+    <div class="big-code">${myJamiaCode}</div>
+    <p class="center" style="font-size:12px">كود الدعوة — ابعتيه للعيلة</p>
+    ${scheduleHtml}
+    <h3 style="margin-top:16px">🎡 سحب الأدوار</h3>
+    <p style="font-size:13px;color:#8fa3c0">${isManager?'اضغط التدوير لاختيار الفائز — النتيجة تُحفظ':'شاهد نتيجة السحب (المدير هو من يديرها)'}</p>
+    <div class="wheel-wrap">
+      <div class="pointer">▼</div>
+      <canvas id="wheelCanvas" width="300" height="300"></canvas>
+      ${spinBtnHtml}
+      <div id="spinResult"></div>
+    </div>
+    ${orderHtml}
+    ${logsHtml}
+    ${requestsHtml}
+    <h3 style="margin-top:14px">الأعضاء ${isManager?'(إدارة الدفع)':''}:</h3>
+    ${membersHtml}
+    ${isManager ? `<button class="secondary" onclick="shareJamia('${myJamiaCode}')">🔗 مشاركة قبض الجمعية</button><div id="shareBox"></div><button class="secondary" onclick="copyCode('${myJamiaCode}')">نسخ كود الدعوة</button>` : ''}
+    ${leaveBtn}
+  `;
+
   drawWheel(j.members.map(m=>m.name), wheelAngle);
 }
 function toggleMask(id, btn){ const el = document.getElementById(id); if(!el) return; el.classList.toggle('masked'); btn.textContent = el.classList.contains('masked') ? '👁️ كشف المبلغ' : '🙈 إخفاء المبلغ'; }
@@ -612,16 +806,25 @@ function renderSharedView(data, viewerName){
   let scheduleRows = data.members.map((m,i)=>{
     const turn = (data.orderResult && data.orderResult[i]) ? data.orderResult[i] : '—';
     const isCurrent = nextTurnName === turn;
-    return `<tr class="${isCurrent?'current-turn':''}"><td>${i+1}</td><td><b>${m.name}</b> ${m.role==='مدير'?'👑':''}</td><td style="font-size:11px;color:#8fa3c0">${m.joinedDisplay||'—'}</td><td>${turn}</td><td class="${m.paid?'paid-yes':'paid-no'}">${m.paid?'✅ دفع':'⏳ بانتظار'}</td><td style="font-size:11px;color:#8fa3c0">${m.paidDisplay||'—'}</td><td>${m.amountPaid||'—'}</td></tr>`;
+    const isMe = viewerName && m.name === viewerName;
+    return `<tr class="${isCurrent?'current-turn':''}" ${isMe?'style="outline:2px solid #f5c542"':''}>
+      <td>${i+1}</td>
+      <td><b>${m.name}</b> ${m.role==='مدير'?'👑':''} ${isMe?'<span class="role-badge member">أنت</span>':''}</td>
+      <td style="font-size:11px;color:#8fa3c0">${m.joinedDisplay||'—'}</td>
+      <td>${turn}</td>
+      <td class="${m.paid?'paid-yes':'paid-no'}">${m.paid?'✅ دفع':'⏳ بانتظار'}</td>
+      <td style="font-size:11px;color:#8fa3c0">${m.paidDisplay||'—'}</td>
+      <td>${m.amountPaid||'—'}</td>
+    </tr>`;
   }).join('');
-  const scheduleHtml = `<h3 style="margin-top:16px">📋 الجدول المنظم (مشاهدة)</h3><table class="schedule-table"><thead><tr><th>#</th><th>العضو</th><th>تاريخ الانضمام</th><th>الدور</th><th>الحالة</th><th>تاريخ الاستلام</th><th>المبلغ المقبوض</th></tr></thead><tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody></table>`;
+  const scheduleHtml = `<h3 style="margin-top:16px">📋 الجدول المنظم (مشاهدة)</h3><table class="schedule-table"><thead><tr><th>#</th><th>العضو</th><th>انضم</th><th>الدور</th><th>الحالة</th><th>استلم في</th><th>المبلغ</th></tr></thead><tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody></table>`;
   const logs = (data.logs || []).slice().reverse();
   const logsHtml = `<h3 style="margin-top:16px">🕘 سجل العمليات</h3><div class="log-box">${logs.length ? logs.map(l=>`<div class="log-item"><span><span class="log-type ${l.type==='join'?'join':l.type==='receive'?'receive':l.type==='leave'||l.type==='leaveReq'?'leave':l.type==='reject'?'reject':l.type==='amount'?'amount':'pay'}">${l.type==='join'?'➕ انضمام':l.type==='receive'?'💰 استلام':l.type==='leaveReq'?'🚪 طلب مغادرة':l.type==='leave'?'🚪 مغادرة':l.type==='reject'?'❌ رفض':l.type==='amount'?'💵 تعديل مبلغ':'↩️ إلغاء استلام'}</span> — <b>${l.member}</b></span><span class="log-time">${l.display}</span></div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}</div>`;
   let orderHtml = '';
-  if(data.orderResult && data.orderResult.length){ orderHtml = `<h3 style="margin-top:14px">🎯 ترتيب الأدوار بعد السحب (محفوظ)</h3><ul class="order-list">${data.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>الدور ${i+1}</b></li>`).join('')}</ul>`; }
+  if(data.orderResult && data.orderResult.length){ orderHtml = `<h3 style="margin-top:14px">🎯 ترتيب الأدوار بعد السحب</h3><ul class="order-list">${data.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>${n===viewerName?'👈 دورك':`الدور ${i+1}`}</b></li>`).join('')}</ul>`; }
   const totalPaid = data.members.reduce((s,m)=> s + (parseFloat(m.amountPaid)||0), 0);
   const totalExpected = (parseFloat(data.amount)||0) * data.members.length;
-  box.innerHTML = `<div class="readonly-banner">👁️ مرحباً ${viewerName||''} — وضع المشاهدة فقط</div><h3>${data.name}</h3><p>📅 ${data.type==='weekly'?'أسبوعية':'شهرية'} | 💰 الحصة: ${data.amount} (${curLabel})</p><p>👥 ${data.members.length}/${data.total}</p>${drawHtml}<div class="big-code">${data.code}</div><p class="center" style="font-size:12px">كود الجمعية</p>${scheduleHtml}<h3 style="margin-top:16px">🎡 سحب الأدوار (دائرة دوّارة)</h3><div class="wheel-wrap"><div class="pointer">▼</div><canvas id="wheelCanvas" width="300" height="300"></canvas><div id="spinResult"></div></div>${orderHtml}<h3 style="margin-top:16px">💰 ملخص القبض</h3><div class="member-total">المبلغ المقبوض: <b>${totalPaid}</b> (${curLabel})<br><span style="font-size:12px;color:#8fa3c0">المتوقع: ${totalExpected} (${curLabel})</span></div>${logsHtml}`;
+  box.innerHTML = `<div class="readonly-banner">👁️ مرحباً ${viewerName||''} — وضع المشاهدة فقط</div><h3>${data.name}</h3><p>📅 ${data.type==='weekly'?'أسبوعية':'شهرية'} | 💰 الحصة: ${data.amount} (${curLabel})</p><p>👥 ${data.members.length}/${data.total}</p>${drawHtml}<div class="big-code">${data.code}</div><p class="center" style="font-size:12px">كود الجمعية</p>${scheduleHtml}<h3 style="margin-top:16px">🎡 سحب الأدوار</h3><div class="wheel-wrap"><div class="pointer">▼</div><canvas id="wheelCanvas" width="300" height="300"></canvas><div id="spinResult"></div></div>${orderHtml}<h3 style="margin-top:16px">💰 ملخص القبض</h3><div class="member-total">المبلغ المقبوض: <b>${totalPaid}</b> (${curLabel})<br><span style="font-size:12px;color:#8fa3c0">المتوقع: ${totalExpected} (${curLabel})</span></div>${logsHtml}`;
   drawWheel(data.members.map(m=>m.name), 0);
 }
 (function init(){
