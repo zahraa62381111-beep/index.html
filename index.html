@@ -135,6 +135,9 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
 .role-badge{font-size:11px;padding:3px 10px;border-radius:99px;font-weight:700;display:inline-block}
 .role-badge.manager{background:#f5c542;color:#0a1628}
 .role-badge.member{background:#1e3a5f;color:#8fa3c0}
+.danger-zone{margin-top:20px;padding-top:16px;border-top:1px dashed #e74c3c}
+.danger-zone h3{color:#e74c3c}
+.btn-delete-member{background:#e74c3c;color:#fff;padding:6px 10px;font-size:12px;margin:0;width:auto;border-radius:8px;border:none;cursor:pointer;font-weight:700}
 </style>
 </head>
 <body>
@@ -258,7 +261,6 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
 </div>
 
 <script>
-// 🔑 كود المدير السري — غيّره لشيء تعرفه أنت فقط
 const ADMIN_KEY = 'ADMIN-2024';
 
 const firebaseConfig = {
@@ -292,6 +294,47 @@ async function loadJamiasFromFirestore(){
 async function saveJamiaToFirestore(code){
   if(!jamias[code] || !db) return;
   try{ await db.collection('jamias').doc(code).set(jamias[code]); }catch(e){ console.error('Firestore save error:', e); alert('خطأ بالحفظ - تأكدي من تفعيل Firestore في Firebase'); }
+}
+async function deleteJamia(code){
+  await loadJamiasFromFirestore();
+  const j = jamias[code];
+  if(!j){ alert('الجمعية غير موجودة'); return; }
+  const isManager = myProfile && j.creator === myProfile.name;
+  if(!isManager){ alert('فقط المدير يمكنه حذف الجمعية'); return; }
+  const confirmName = prompt(`⚠️ حذف الجمعية نهائياً!\n\nاكتب اسم الجمعية للتأكيد:\n"${j.name}"`);
+  if(confirmName === null) return;
+  if(confirmName.trim() !== j.name){
+    alert('❌ اسم الجمعية غير مطابق. تم الإلغاء.');
+    return;
+  }
+  if(!db){ alert('لا يمكن الحذف - Firebase غير متصل'); return; }
+  try{
+    await db.collection('jamias').doc(code).delete();
+    delete jamias[code];
+    localStorage.removeItem('my_jamia');
+    myJamiaCode = '';
+    alert('✅ تم حذف الجمعية نهائياً');
+    renderMy();
+  }catch(e){
+    console.error('Delete error:', e);
+    alert('❌ خطأ بالحذف: ' + e.message);
+  }
+}
+async function removeMember(code, name){
+  await loadJamiasFromFirestore();
+  const j = jamias[code];
+  if(!j) return;
+  const isManager = myProfile && j.creator === myProfile.name;
+  if(!isManager){ alert('فقط المدير يمكنه حذف الأعضاء'); return; }
+  if(name === j.creator){ alert('لا يمكن حذف المدير'); return; }
+  const m = j.members.find(x=>x.name===name);
+  if(!m){ alert('العضو غير موجود'); return; }
+  if(!confirm(`⚠️ حذف العضو "${name}" من الجمعية نهائياً؟\n\nسيتم حذفه من قائمة الأعضاء.\nإذا كان عليه دفع أو استلام، سيُفقد سجله.`)) return;
+  j.members = j.members.filter(x=>x.name!==name);
+  logAction(code, 'leave', name, 'حذف العضو بواسطة المدير - ' + nowStamp().display);
+  await saveJamiaToFirestore(code);
+  alert('✅ تم حذف العضو');
+  renderMy();
 }
 function nowStamp(){
   const d = new Date();
@@ -350,7 +393,6 @@ function enterApp(){
   const tabJoin = document.getElementById('tabJoin');
   const tabMy = document.getElementById('tabMy');
 
-  // ⬇️ حاسم: غير المدير لا يرى "إنشاء جمعية" نهائياً
   if(!isAdmin){
     tabCreate.style.display = 'none';
   } else {
@@ -366,9 +408,9 @@ function enterApp(){
       }
     } else {
       if(isAdmin){
-        showTab('create'); // المدير: يبدأ بإنشاء جمعية
+        showTab('create');
       } else {
-        showTab('join');   // العضو: يبدأ بالانضمام بكود الدعوة
+        showTab('join');
       }
     }
   });
@@ -396,16 +438,10 @@ function adjustTabsByRole(){
   const tabCreate = document.getElementById('tabCreate');
   const tabJoin = document.getElementById('tabJoin');
   const tabMy = document.getElementById('tabMy');
-
-  // ⬇️ غير المدير: "إنشاء جمعية" مخفي دائماً
-  if(!isAdmin){
-    tabCreate.style.display = 'none';
-  }
-
+  if(!isAdmin){ tabCreate.style.display = 'none'; }
   if(!myJamiaCode || !jamias[myJamiaCode] || !myProfile) return;
   const j = jamias[myJamiaCode];
   const isManager = j.creator === myProfile.name;
-
   if(isManager || isAdmin){
     tabCreate.style.display = '';
     tabJoin.style.display = '';
@@ -434,10 +470,7 @@ function logout(){
   document.getElementById('loginAdminKey').value = '';
 }
 function showTab(t){
-  // ⬇️ حماية: غير المدير لا يستطيع فتح "إنشاء جمعية"
-  if(t === 'create' && !isAdminUser()){
-    t = 'join';
-  }
+  if(t === 'create' && !isAdminUser()){ t = 'join'; }
   ['create','join','my'].forEach(x=>{
     document.getElementById('tab-'+x).classList.toggle('hidden', x!==t);
     document.getElementById('tab'+x.charAt(0).toUpperCase()+x.slice(1)).classList.toggle('active', x===t);
@@ -647,6 +680,7 @@ async function renderMy(){
       ${isManager ? `<input type="number" class="amount-input" value="${m.amountPaid||''}" placeholder="المبلغ المقبوض" onchange="setAmount('${m.name}', this.value)">` : (m.amountPaid ? `<span style="font-size:12px;color:#f5c542">💰 ${m.amountPaid}</span>` : '')}
       <span class="badge">${m.paid?'✅ دفع':'⏳ بانتظار'}</span>
       ${isManager ? `<button class="small secondary" onclick="togglePaid('${m.name}')">دفع</button>` : ''}
+      ${(isManager && m.name !== j.creator) ? `<button class="btn-delete-member" onclick="removeMember('${myJamiaCode}','${m.name}')">🗑️</button>` : ''}
     </span>
   </div>`).join('');
 
@@ -690,9 +724,14 @@ async function renderMy(){
     ${orderHtml}
     ${logsHtml}
     ${requestsHtml}
-    <h3 style="margin-top:14px">الأعضاء ${isManager?'(إدارة الدفع)':''}:</h3>
+    <h3 style="margin-top:14px">الأعضاء ${isManager?'(إدارة الدفع والحذف)':''}:</h3>
     ${membersHtml}
-    ${isManager ? `<button class="secondary" onclick="shareJamia('${myJamiaCode}')">🔗 مشاركة قبض الجمعية</button><div id="shareBox"></div><button class="secondary" onclick="copyCode('${myJamiaCode}')">نسخ كود الدعوة</button>` : ''}
+    ${isManager ? `<button class="secondary" onclick="shareJamia('${myJamiaCode}')">🔗 مشاركة قبض الجمعية</button><div id="shareBox"></div><button class="secondary" onclick="copyCode('${myJamiaCode}')">نسخ كود الدعوة</button>
+    <div class="danger-zone">
+      <h3>⚠️ منطقة الخطر</h3>
+      <p style="font-size:12px;color:#8fa3c0;margin-bottom:8px">حذف الجمعية نهائياً — لا يمكن التراجع. سيتم حذف جميع الأعضاء والسجلات.</p>
+      <button class="danger" onclick="deleteJamia('${myJamiaCode}')">🗑️ حذف الجمعية بالكامل</button>
+    </div>` : ''}
     ${leaveBtn}
   `;
 
