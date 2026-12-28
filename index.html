@@ -35,7 +35,7 @@ body{background:#0a1628;color:#fff;overflow-x:hidden}
 #splash.fixed .f4 span{background:#f5c542 !important}
 #splash.fixed .f5 span{background:#ecf0f1 !important}
 #splash.fixed .f6 span{background:#e67e22 !important}
-#loginScreen{position:fixed;inset:0;background:radial-gradient(circle at center,#162a4a,#050a14);z-index:9000;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+#loginScreen{position:fixed;inset:0;background:radial-gradient(circle at center,#162a4a,#050a14);z-index:9000;display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
 #loginScreen.show{display:flex}
 #loginScreen.hide{opacity:0;visibility:hidden;pointer-events:none}
 .login-box{background:var(--card);border:2px solid var(--y);border-radius:18px;padding:22px;max-width:420px;width:100%;box-shadow:0 0 40px rgba(245,197,66,.15)}
@@ -125,8 +125,6 @@ header{display:flex;justify-content:space-between;align-items:center;background:
 header b{color:var(--y);font-size:18px}
 header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;color:#fff;margin:0}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:12px}
-
-/* ⬇️ جديد: شاشة دورك */
 .my-turn-box{background:linear-gradient(135deg,#1e3a5f,#0d1f3c);border:2px solid var(--y);border-radius:16px;padding:18px;margin-bottom:14px;text-align:center}
 .my-turn-box .label{font-size:13px;color:var(--muted)}
 .my-turn-box .turn-num{font-size:44px;color:var(--y);font-weight:900;line-height:1.1;margin:4px 0}
@@ -168,6 +166,9 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
     <span class="field-label">رقم الهاتف السوري</span>
     <input id="loginPhone" placeholder="+9639XXXXXXXX أو 09XXXXXXXX" inputmode="tel">
     <div class="phone-hint">📱 رقم هاتف سوري يبدأ بـ +963 أو 09</div>
+    <span class="field-label">🔑 كود المدير (للمدير فقط)</span>
+    <input id="loginAdminKey" placeholder="اتركه فارغاً إذا كنت عضواً" style="text-transform:uppercase">
+    <div class="phone-hint">👑 اتركه فارغاً إذا كنت عضواً عادياً</div>
     <button onclick="doLogin()">دخول ✅</button>
     <div id="loginError" style="color:#ff6b6b;font-size:13px;text-align:center;margin-top:8px"></div>
   </div>
@@ -257,6 +258,9 @@ header .logout{width:auto;padding:6px 12px;font-size:12px;background:#1e3a5f;col
 </div>
 
 <script>
+// 🔑 كود المدير السري — غيّره لشيء تعرفه أنت فقط
+const ADMIN_KEY = 'ADMIN-2024';
+
 const firebaseConfig = {
   apiKey: "AIzaSyC4dqwLuaGgZ4dj0wlwWMZs0YTEiKNI-Yw",
   authDomain: "family-jamia.firebaseapp.com",
@@ -275,6 +279,8 @@ let readOnlyMode = false;
 let sharedDataTemp = null;
 let accessGranted = false;
 
+function isAdminUser(){ return localStorage.getItem('is_admin') === '1'; }
+
 async function loadJamiasFromFirestore(){
   if(!db) return;
   try{
@@ -287,12 +293,6 @@ async function saveJamiaToFirestore(code){
   if(!jamias[code] || !db) return;
   try{ await db.collection('jamias').doc(code).set(jamias[code]); }catch(e){ console.error('Firestore save error:', e); alert('خطأ بالحفظ - تأكدي من تفعيل Firestore في Firebase'); }
 }
-function getDeviceId(){
-  let id = localStorage.getItem('family_device_id');
-  if(!id){ id = 'DEV-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,10); localStorage.setItem('family_device_id', id); }
-  return id;
-}
-function isOwnerDevice(){ return true; }
 function nowStamp(){
   const d = new Date();
   const days = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -324,6 +324,7 @@ function doLogin(){
   const father = document.getElementById('loginFather').value.trim();
   const last = document.getElementById('loginLast').value.trim();
   const phone = document.getElementById('loginPhone').value.trim();
+  const adminKey = document.getElementById('loginAdminKey').value.trim().toUpperCase();
   const err = document.getElementById('loginError');
   if(!first || !father || !last){ err.textContent = '❌ اكتب الاسم واسم الأب والكنية'; return; }
   if(!validSyrianPhone(phone)){ err.textContent = '❌ رقم الهاتف يجب أن يكون سورياً ويبدأ بـ +963 أو 09'; return; }
@@ -331,6 +332,8 @@ function doLogin(){
   const fullName = `${first} ${father} ${last}`;
   myProfile = { first, father, last, name: fullName, phone: normalizePhone(phone) };
   myName = fullName;
+  const isAdmin = (adminKey === ADMIN_KEY);
+  localStorage.setItem('is_admin', isAdmin ? '1' : '0');
   localStorage.setItem('my_profile', JSON.stringify(myProfile));
   localStorage.setItem('my_name', fullName);
   document.getElementById('loginScreen').classList.add('hide');
@@ -338,51 +341,76 @@ function doLogin(){
 }
 function enterApp(){
   document.getElementById('app').classList.add('show');
-  document.getElementById('myNameBadge').textContent = myName || 'زائر';
+  const isAdmin = isAdminUser();
+  document.getElementById('myNameBadge').textContent = isAdmin ? ('👑 ' + (myName || 'مدير')) : (myName || 'زائر');
   document.getElementById('creatorDisplay').textContent = myName;
   document.getElementById('joinDisplay').textContent = myName;
-  // ⬇️ جديد: ابحث تلقائياً عن جمعية العضو
+
+  const tabCreate = document.getElementById('tabCreate');
+  const tabJoin = document.getElementById('tabJoin');
+  const tabMy = document.getElementById('tabMy');
+
+  // ⬇️ حاسم: غير المدير لا يرى "إنشاء جمعية" نهائياً
+  if(!isAdmin){
+    tabCreate.style.display = 'none';
+  } else {
+    tabCreate.style.display = '';
+  }
+
   findMyJamiaByName().then(()=>{
-    if(myJamiaCode) renderMy();
-    adjustTabsByRole();
+    if(myJamiaCode){
+      renderMy();
+      if(!isAdmin){
+        tabJoin.style.display = 'none';
+        showTab('my');
+      }
+    } else {
+      if(isAdmin){
+        showTab('create'); // المدير: يبدأ بإنشاء جمعية
+      } else {
+        showTab('join');   // العضو: يبدأ بالانضمام بكود الدعوة
+      }
+    }
   });
 }
-// ⬇️ جديد: البحث عن جمعية العضو تلقائياً
 async function findMyJamiaByName(){
   if(!myProfile) return;
   await loadJamiasFromFirestore();
-  // إذا كان محفوظ محلياً وما زال موجوداً — تحقق منه أولاً
   if(myJamiaCode && jamias[myJamiaCode]){
     const j = jamias[myJamiaCode];
-    if(j.members && j.members.some(m=>m.name===myProfile.name)) return;
+    if(j.creator === myProfile.name || (j.members && j.members.some(m=>m.name===myProfile.name))) return;
   }
-  // ابحث في كل الجمعيات
   for(const code in jamias){
     const j = jamias[code];
-    if(j.members && j.members.some(m=>m.name===myProfile.name)){
+    if(j.creator === myProfile.name || (j.members && j.members.some(m=>m.name===myProfile.name))){
       myJamiaCode = code;
       localStorage.setItem('my_jamia', code);
       return;
     }
   }
-  // إذا لم يجد — امسح الكود المحفوظ
   myJamiaCode = '';
   localStorage.removeItem('my_jamia');
 }
-// ⬇️ جديد: إخفاء التبويبات عن العضو العادي
 function adjustTabsByRole(){
-  if(!myJamiaCode || !jamias[myJamiaCode] || !myProfile) return;
-  const j = jamias[myJamiaCode];
-  const isManager = j.creator === myProfile.name;
+  const isAdmin = isAdminUser();
   const tabCreate = document.getElementById('tabCreate');
   const tabJoin = document.getElementById('tabJoin');
   const tabMy = document.getElementById('tabMy');
-  if(isManager){
+
+  // ⬇️ غير المدير: "إنشاء جمعية" مخفي دائماً
+  if(!isAdmin){
+    tabCreate.style.display = 'none';
+  }
+
+  if(!myJamiaCode || !jamias[myJamiaCode] || !myProfile) return;
+  const j = jamias[myJamiaCode];
+  const isManager = j.creator === myProfile.name;
+
+  if(isManager || isAdmin){
     tabCreate.style.display = '';
     tabJoin.style.display = '';
     tabMy.style.display = '';
   } else {
-    // العضو: يرى جمعيتي فقط
     tabCreate.style.display = 'none';
     tabJoin.style.display = 'none';
     tabMy.style.display = '';
@@ -391,15 +419,25 @@ function adjustTabsByRole(){
 }
 function logout(){
   if(!confirm('هل تريد تسجيل الخروج؟')) return;
-  localStorage.removeItem('my_profile'); localStorage.removeItem('my_name'); localStorage.removeItem('my_jamia');
+  localStorage.removeItem('my_profile');
+  localStorage.removeItem('my_name');
+  localStorage.removeItem('my_jamia');
+  localStorage.removeItem('is_admin');
   myProfile = null; myName = ''; myJamiaCode = '';
   document.getElementById('app').classList.remove('show');
-  // إعادة إظهار التبويبات
   ['tabCreate','tabJoin','tabMy'].forEach(id=>{ const el=document.getElementById(id); if(el) el.style.display=''; });
   const ls = document.getElementById('loginScreen'); ls.classList.remove('hide'); ls.classList.add('show');
-  document.getElementById('loginFirst').value = ''; document.getElementById('loginFather').value = ''; document.getElementById('loginLast').value = ''; document.getElementById('loginPhone').value = '';
+  document.getElementById('loginFirst').value = '';
+  document.getElementById('loginFather').value = '';
+  document.getElementById('loginLast').value = '';
+  document.getElementById('loginPhone').value = '';
+  document.getElementById('loginAdminKey').value = '';
 }
 function showTab(t){
+  // ⬇️ حماية: غير المدير لا يستطيع فتح "إنشاء جمعية"
+  if(t === 'create' && !isAdminUser()){
+    t = 'join';
+  }
   ['create','join','my'].forEach(x=>{
     document.getElementById('tab-'+x).classList.toggle('hidden', x!==t);
     document.getElementById('tab'+x.charAt(0).toUpperCase()+x.slice(1)).classList.toggle('active', x===t);
@@ -419,6 +457,7 @@ document.getElementById('jamiaCurrency').addEventListener('change', e=>{ documen
 document.getElementById('currencyHint').innerHTML = currencyHintText('old');
 async function createJamia(){
   if(!myProfile){ alert('سجّل الدخول أولاً'); return; }
+  if(!isAdminUser()){ alert('❌ إنشاء الجمعيات متاح للمدير فقط'); return; }
   const jName=document.getElementById('jamiaName').value.trim();
   const type=document.getElementById('jamiaType').value;
   const amount=document.getElementById('jamiaAmount').value;
@@ -502,7 +541,6 @@ async function rejectLeave(code, name){
   logAction(code, 'reject', name, 'رفض طلب المغادرة');
   await saveJamiaToFirestore(code); renderMy();
 }
-// ⬇️ جديد: عرض طلبات الانضمام المعلقة للعضو
 async function renderPendingRequest(){
   if(!myProfile || myJamiaCode) return '';
   await loadJamiasFromFirestore();
@@ -531,7 +569,6 @@ async function renderMy(){
   const j=jamias[myJamiaCode];
   if(!j){ box.innerHTML='<p class="center">الجمعية غير موجودة.</p>'; return; }
 
-  // ⬇️ تحديد الدور
   const isManager = myProfile && j.creator === myProfile.name;
   const me = j.members.find(m=>m.name===myProfile.name);
   const myOrder = me ? (me.order || j.members.indexOf(me)+1) : null;
@@ -541,12 +578,10 @@ async function renderMy(){
   const drawDate = computeNextDraw(j);
   const drawHtml = drawDate ? `<div class="draw-date"><div class="label">📅 موعد السحب القادم</div><div class="value">${drawDate}</div></div>` : `<div class="draw-date"><div class="label">📅 موعد السحب</div><div class="value">—</div></div>`;
 
-  // ⬇️ الدور الحالي
   const nextTurnName = j.orderResult && j.orderResult.length
       ? j.orderResult[0]
       : (j.members[0] ? j.members[0].name : null);
 
-  // ⬇️ شاشة "دوري"
   let myTurnHtml = '';
   if(me){
     const paidBefore = j.members.filter(m=>m.paid && (m.order||999) < (myOrder||999)).length;
@@ -566,7 +601,6 @@ async function renderMy(){
     </div>`;
   }
 
-  // ⬇️ جدول الجمعية
   let scheduleRows = j.members.map((m,i)=>{
     const turn = (j.orderResult && j.orderResult[i]) ? j.orderResult[i] : '—';
     const isCurrent = nextTurnName === turn;
@@ -587,7 +621,6 @@ async function renderMy(){
       <tbody>${scheduleRows || '<tr><td colspan="7">لا يوجد أعضاء</td></tr>'}</tbody>
     </table>`;
 
-  // ⬇️ سجل العمليات
   const logs = (j.logs || []).slice().reverse();
   const logsHtml = `<h3 style="margin-top:16px">🕘 سجل العمليات</h3>
     <div class="log-box">${logs.length ? logs.map(l=>`<div class="log-item">
@@ -595,7 +628,6 @@ async function renderMy(){
       <span class="log-time">${l.display}</span>
     </div>`).join('') : '<p class="center" style="font-size:13px;color:#8fa3c0">لا توجد عمليات بعد</p>'}</div>`;
 
-  // ⬇️ طلبات المدير فقط
   let requestsHtml = '';
   if(isManager){
     const joinReqs = (j.joinRequests || []); const leaveReqs = (j.leaveRequests || []);
@@ -604,7 +636,6 @@ async function renderMy(){
     requestsHtml = `<h3 style="margin-top:16px">📥 طلبات الانضمام</h3>${joinReqs.length ? `<div class="request-box">${joinRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات انضمام</p>'}<h3 style="margin-top:14px">🚪 طلبات المغادرة</h3>${leaveReqs.length ? `<div class="request-box">${leaveRows}</div>` : '<p style="font-size:13px;color:#8fa3c0">لا توجد طلبات مغادرة</p>'}`;
   }
 
-  // ⬇️ قائمة الأعضاء
   let membersHtml = j.members.map((m,i)=>`<div class="member">
     <div>
       <div>${i+1}. <b style="color:#fff">${m.name}</b> ${m.role==='مدير'?'👑':''}${(myProfile && m.name===myProfile.name)?' <span class="role-badge member">أنت</span>':''}</div>
@@ -619,25 +650,21 @@ async function renderMy(){
     </span>
   </div>`).join('');
 
-  // ⬇️ ترتيب الأدوار بعد السحب
   let orderHtml = '';
   if(j.orderResult && j.orderResult.length){
     orderHtml = `<h3 style="margin-top:14px">🎯 ترتيب الأدوار بعد السحب</h3>
       <ul class="order-list">${j.orderResult.map((n,i)=>`<li><span>${i+1}. ${n}</span><b>${n===myProfile.name?'👈 دورك':`الدور ${i+1}`}</b></li>`).join('')}</ul>`;
   }
 
-  // ⬇️ زر المغادرة (للأعضاء فقط)
   const pendingLeave = (j.leaveRequests||[]).some(r=>r.name===myProfile.name);
   const leaveBtn = isManager ? '' : (pendingLeave
       ? `<button class="secondary" disabled>⏳ طلب المغادرة قيد المراجعة</button>`
       : `<button class="danger" onclick="leaveJamia()">مغادرة الجمعية</button>`);
 
-  // ⬇️ العجلة — زر التدوير للمدير فقط
   const spinBtnHtml = isManager
       ? `<button onclick="spinWheel('${myJamiaCode}')" id="spinBtn">🎲 تدوير الدائرة</button>`
       : `<p style="font-size:12px;color:#8fa3c0">👑 المدير هو من يدير السحب</p>`;
 
-  // ⬇️ شعار الدور في الترويسة
   const roleHeader = isManager
       ? `<span class="role-badge manager">👑 مدير الجمعية</span>`
       : `<span class="role-badge member">👤 عضو مشاهد</span>`;
